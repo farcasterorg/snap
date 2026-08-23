@@ -1,0 +1,46 @@
+// FIP: Snap Compute — additions to the existing `hyper.proto` (§7, §11).
+//
+// These are fragments to merge into the protocol's own definitions, not a
+// standalone file: the enum values and root prefixes have to live alongside the
+// ones already defined. They are recorded here so the values this package
+// assumes are reviewable in one place.
+
+syntax = "proto3";
+
+package farcaster.hyper;
+
+// ─── Message types (§7) ────────────────────────────────
+
+enum HyperMessageType {
+  HYPER_MESSAGE_TYPE_UNSPECIFIED = 0;
+  // ... existing values ...
+  HYPER_MESSAGE_TYPE_SNAP_REGISTER = 150;
+  HYPER_MESSAGE_TYPE_SNAP_UPDATE = 151;
+  HYPER_MESSAGE_TYPE_SNAP_EXECUTION = 152;
+}
+
+// ─── Root prefixes (§11) ───────────────────────────────
+//
+// Storage locations, from §4.2 and §4.6:
+//
+//   RootPrefix::SnapSharedState (55)
+//     Key: [55][snap_cast_hash:20][key_hash:8][fid:8] -> [value_bytes]
+//
+//   RootPrefix::SnapUserState (56)
+//     Key: [56][snap_cast_hash:20][fid:8][key_hash:8] -> [value_bytes]
+//
+//   RootPrefix::SnapSession (57)
+//     Key: [57][snap_cast_hash:20][fid:8][session_id:32]
+//       -> SnapSessionRecord
+//
+// All SnapExecutionBundle messages for a given snap_cast_hash route to the
+// shard owning that cast hash, so a snap instance's state lives on one shard
+// and re-execution needs no cross-shard reads (§6.6).
+
+enum RootPrefix {
+  ROOT_PREFIX_UNSPECIFIED = 0;
+  // ... existing values ...
+  ROOT_PREFIX_SNAP_SHARED_STATE = 55;
+  ROOT_PREFIX_SNAP_USER_STATE = 56;
+  ROOT_PREFIX_SNAP_SESSION = 57;
+}

@@ -1,6 +1,9 @@
 export { snapJsonRenderSchema } from "./schema.js";
 export { snapJsonRenderCatalog } from "./catalog.js";
 
+export { canvasProps, canvasOp, canvasControl, canvasSprite } from "./canvas.js";
+export type { CanvasProps, CanvasOp, CanvasControl } from "./canvas.js";
+
 export { badgeProps } from "./badge.js";
 export type { BadgeProps } from "./badge.js";
 

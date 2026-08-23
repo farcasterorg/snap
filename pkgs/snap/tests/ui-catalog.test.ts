@@ -8,6 +8,7 @@ describe("snapJsonRenderCatalog (@farcaster/snap/ui)", () => {
         "badge",
         "bar_chart",
         "button",
+    "canvas",
         "icon",
         "image",
         "input",

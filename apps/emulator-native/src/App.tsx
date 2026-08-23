@@ -3,7 +3,7 @@ import { validateSnapResponse } from "@farcaster/snap";
 import { encodePayload } from "@farcaster/snap/server";
 import {
   SnapVM,
-  decodeBytecode,
+  loadComputeModule,
   SYSCALL,
   jsonToSnapValue,
   snapNull,
@@ -27,6 +27,11 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SnapPreview } from "./components/SnapPreview";
+import { ContinuousSessionPanel } from "./components/ContinuousSessionPanel";
+import {
+  isContinuousCompute,
+  useContinuousSession,
+} from "./lib/useContinuousSession";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 import { SNAP_UPSTREAM_ACCEPT } from "./lib/snapUpstreamConstants";
 import {
@@ -145,12 +150,16 @@ function isComputeSnap(snap: SnapPageResponse | null): boolean {
   return snap != null && snap.compute != null && typeof snap.compute.bytecode === "string";
 }
 
-function decodeBase64Url(str: string): Uint8Array {
-  const base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  const binaryStr = atob(base64);
-  const bytes = new Uint8Array(binaryStr.length);
-  for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-  return bytes;
+/**
+ * A compute snap that renders through the request/response path.
+ *
+ * A continuous snap must not be run this way: its entrypoint is `tick`, whose
+ * signature is `(tick, dt, inputs)`, so calling it with `("get", {}, 0)` traps
+ * on the first argument that is the wrong type. Its frames come from the
+ * session loop instead.
+ */
+function isFiniteComputeSnap(snap: SnapPageResponse | null): boolean {
+  return isComputeSnap(snap) && !isContinuousCompute(snap!.compute);
 }
 
 function createSyscallHandler(
@@ -201,6 +210,17 @@ function AppContent() {
   const localStateRef = useRef<Record<string, Record<string, unknown>>>({});
   const sharedStateRef = useRef<Record<string, Record<string, unknown>>>({});
 
+  const continuousCompute = isContinuousCompute(snap?.compute)
+    ? snap!.compute!
+    : null;
+  const continuous = useContinuousSession(
+    continuousCompute,
+    parseUserFid(fidInput),
+    currentSourceUrl,
+    localStateRef.current[currentSourceUrl ?? ""] ??
+      (localStateRef.current[currentSourceUrl ?? ""] = {}),
+  );
+
   const handleLoad = useCallback(async () => {
     const url = snapUrlForLocalPort(portInput);
     if (!url) {
@@ -235,10 +255,10 @@ function AppContent() {
       const snapUrl = new URL(url).href;
       setCurrentSourceUrl(snapUrl);
 
-      if (isComputeSnap(parsed)) {
+      if (isFiniteComputeSnap(parsed)) {
         try {
-          const bytes = decodeBase64Url(parsed.compute!.bytecode);
-          const mod = decodeBytecode(bytes);
+          // Rejects bytecode whose header disagrees with the envelope (§3.4).
+          const { module: mod } = loadComputeModule(parsed.compute!);
           const fid = parseUserFid(fidInput);
           if (!localStateRef.current[snapUrl]) localStateRef.current[snapUrl] = {};
           if (!sharedStateRef.current[snapUrl]) sharedStateRef.current[snapUrl] = {};
@@ -277,12 +297,12 @@ function AppContent() {
       }
 
       // Compute snap: run VM locally
-      if (isComputeSnap(snap)) {
+      if (isFiniteComputeSnap(snap)) {
         setLoading(true);
         setError(null);
         try {
-          const bytes = decodeBase64Url(snap!.compute!.bytecode);
-          const mod = decodeBytecode(bytes);
+          // Rejects bytecode whose header disagrees with the envelope (§3.4).
+          const { module: mod } = loadComputeModule(snap!.compute!);
           const fid = parseUserFid(fidInput);
           const snapUrl = currentSourceUrl;
           if (!localStateRef.current[snapUrl]) localStateRef.current[snapUrl] = {};
@@ -505,13 +525,37 @@ function AppContent() {
           {snap ? (
             <>
               <View style={styles.previewWrap}>
+                {/* A live session renders its retained scene; `snap.ui` is the
+                    static fallback for clients that cannot run it at all
+                    (§8.5). */}
                 <SnapPreview
-                  snap={snap}
+                  snap={
+                    continuous.sceneSpec?.root
+                      ? ({ ...snap, ui: continuous.sceneSpec } as SnapPageResponse)
+                      : snap
+                  }
                   loading={loading}
                   onPostButton={handlePostButton}
                   onLinkButton={handleLinkButton}
+                  onInput={
+                    continuousCompute
+                      ? (signal) => {
+                          if (signal.kind === "button") {
+                            continuous.setButton(signal.name, signal.pressed);
+                          } else {
+                            continuous.moveAxis(signal.name, signal.value);
+                          }
+                        }
+                      : undefined
+                  }
                 />
               </View>
+              {continuousCompute ? (
+                <ContinuousSessionPanel
+                  session={continuous}
+                  inputs={continuousCompute.inputs ?? []}
+                />
+              ) : null}
               {error ? (
                 <Text style={styles.previewError}>{error}</Text>
               ) : null}

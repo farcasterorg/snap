@@ -1,18 +1,28 @@
 import { Op, OP_NAME } from "./opcodes";
-import { encodeBytecode, type SnapBytecodeModule } from "./bytecode";
+import { immediatesFor, instructionSize } from "./operands";
+import {
+  BYTECODE_VERSION,
+  FLAG_NONDETERMINISTIC,
+  encodeBytecode,
+  type ExecutionMode,
+  type SnapBytecodeModule,
+} from "./bytecode";
 
 const MNEMONIC_TO_OP: Record<string, number> = {};
 for (const [name, code] of Object.entries(Op)) {
   MNEMONIC_TO_OP[name.toLowerCase()] = code;
 }
 
+type Operand = number | bigint;
+
 interface ParsedFunc {
   name: string;
   arity: number;
   locals: number;
-  instructions: Array<{ op: number; operand?: number | bigint }>;
+  instructions: Array<{ op: number; operands: Operand[] }>;
   labels: Map<string, number>; // label -> instruction index
-  labelRefs: Array<{ instrIndex: number; label: string }>; // unresolved references
+  /** Unresolved jump targets: which instruction, and which label it names. */
+  labelRefs: Array<{ instrIndex: number; label: string }>;
 }
 
 export function assemble(source: string): Uint8Array {
@@ -21,19 +31,58 @@ export function assemble(source: string): Uint8Array {
   const functions: ParsedFunc[] = [];
   let currentFunc: ParsedFunc | null = null;
 
+  // Header state, settable by directives. Defaults describe a plain finite,
+  // heapless module (§3.4).
+  let executionMode: ExecutionMode = "finite";
+  let tickRate = 0;
+  let heapSize = 0;
+  let flags = 0;
+
   for (let lineNo = 0; lineNo < lines.length; lineNo++) {
     let line = lines[lineNo]!.trim();
+    const fail = (msg: string) => new Error(`Line ${lineNo + 1}: ${msg}`);
 
     // Strip comments
     const commentIdx = line.indexOf(";");
     if (commentIdx >= 0) line = line.substring(0, commentIdx).trim();
     if (line === "") continue;
 
-    // Directives
+    // ─── Header directives ───────────────────────────────
+    if (line.startsWith(".mode ")) {
+      const mode = line.substring(6).trim();
+      if (mode !== "finite" && mode !== "continuous") {
+        throw fail(`.mode must be "finite" or "continuous", got "${mode}"`);
+      }
+      executionMode = mode;
+      if (mode === "continuous" && tickRate === 0) tickRate = 60;
+      continue;
+    }
+
+    if (line.startsWith(".tick_rate ")) {
+      tickRate = parseInt(line.substring(11).trim(), 10);
+      if (!Number.isFinite(tickRate)) throw fail("invalid .tick_rate");
+      continue;
+    }
+
+    if (line.startsWith(".heap_size ")) {
+      heapSize = parseInt(line.substring(11).trim(), 10);
+      if (!Number.isFinite(heapSize)) throw fail("invalid .heap_size");
+      continue;
+    }
+
+    if (line === ".nondeterministic") {
+      flags |= FLAG_NONDETERMINISTIC;
+      continue;
+    }
+
     if (line.startsWith(".const ")) {
       const rest = line.substring(7).trim();
       if (rest.startsWith('"') && rest.endsWith('"')) {
-        const str = rest.slice(1, -1).replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\\\/g, "\\");
+        const str = rest
+          .slice(1, -1)
+          .replace(/\\n/g, "\n")
+          .replace(/\\t/g, "\t")
+          .replace(/\\\\/g, "\\");
         constants.push({ type: "string", data: new TextEncoder().encode(str) });
       } else if (rest.startsWith("0x")) {
         const hex = rest.substring(2);
@@ -43,16 +92,14 @@ export function assemble(source: string): Uint8Array {
         }
         constants.push({ type: "bytes", data: bytes });
       } else {
-        throw new Error(`Line ${lineNo + 1}: invalid .const value: ${rest}`);
+        throw fail(`invalid .const value: ${rest}`);
       }
       continue;
     }
 
     if (line.startsWith(".func ")) {
       const parts = line.substring(6).trim().split(/\s+/);
-      if (parts.length < 3) {
-        throw new Error(`Line ${lineNo + 1}: .func requires name arity locals`);
-      }
+      if (parts.length < 3) throw fail(".func requires name arity locals");
       const name = parts[0]!;
       // Ensure the function name is in the constant pool
       const nameBytes = new TextEncoder().encode(name);
@@ -85,65 +132,65 @@ export function assemble(source: string): Uint8Array {
 
     // Labels
     if (line.endsWith(":")) {
-      if (!currentFunc) throw new Error(`Line ${lineNo + 1}: label outside function`);
+      if (!currentFunc) throw fail("label outside function");
       const label = line.slice(0, -1).trim();
       currentFunc.labels.set(label, currentFunc.instructions.length);
       continue;
     }
 
-    // Instructions
-    if (!currentFunc) {
-      throw new Error(`Line ${lineNo + 1}: instruction outside function: ${line}`);
-    }
+    // ─── Instructions ────────────────────────────────────
+    if (!currentFunc) throw fail(`instruction outside function: ${line}`);
 
     const parts = line.split(/\s+/);
     const mnemonic = parts[0]!.toLowerCase();
     const opcode = MNEMONIC_TO_OP[mnemonic];
-    if (opcode === undefined) {
-      throw new Error(`Line ${lineNo + 1}: unknown mnemonic: ${mnemonic}`);
+    if (opcode === undefined) throw fail(`unknown mnemonic: ${mnemonic}`);
+
+    const kinds = immediatesFor(opcode);
+    const args = parts.slice(1);
+    if (args.length !== kinds.length) {
+      throw fail(
+        `${mnemonic} takes ${kinds.length} operand(s), got ${args.length}`,
+      );
     }
 
-    let operand: number | bigint | undefined;
+    const isJump =
+      opcode === Op.JMP || opcode === Op.JMP_IF || opcode === Op.JMP_UNLESS;
 
-    // Parse operand based on opcode
-    if (parts.length > 1) {
-      const arg = parts[1]!;
+    const operands: Operand[] = [];
+    for (let i = 0; i < kinds.length; i++) {
+      const kind = kinds[i]!;
+      const arg = args[i]!;
 
-      if (
-        opcode === Op.JMP ||
-        opcode === Op.JMP_IF ||
-        opcode === Op.JMP_UNLESS
-      ) {
-        // Could be a label or numeric offset
-        if (/^-?\d+$/.test(arg)) {
-          operand = parseInt(arg, 10);
-        } else {
-          // Label reference — resolve later
-          currentFunc.labelRefs.push({
-            instrIndex: currentFunc.instructions.length,
-            label: arg,
-          });
-          operand = 0; // placeholder
-        }
-      } else if (opcode === Op.PUSH_I64) {
-        operand = BigInt(arg);
-      } else if (opcode === Op.PUSH_F64) {
-        operand = parseFloat(arg);
+      if (isJump && !/^-?\d+$/.test(arg)) {
+        // Label reference — resolved once every instruction offset is known.
+        currentFunc.labelRefs.push({
+          instrIndex: currentFunc.instructions.length,
+          label: arg,
+        });
+        operands.push(0); // placeholder
+        continue;
+      }
+
+      if (kind === "i64") {
+        operands.push(BigInt(arg));
+      } else if (kind === "f64") {
+        operands.push(parseFloat(arg));
       } else if (arg.startsWith("0x")) {
-        operand = parseInt(arg, 16);
+        operands.push(parseInt(arg, 16));
       } else {
-        operand = parseInt(arg, 10);
+        operands.push(parseInt(arg, 10));
       }
     }
 
-    currentFunc.instructions.push({ op: opcode, operand });
+    currentFunc.instructions.push({ op: opcode, operands });
   }
 
   // Build bytecode for each function
   const moduleFunctions: SnapBytecodeModule["functions"] = [];
 
   for (const func of functions) {
-    // First pass: compute byte offsets for each instruction
+    // First pass: byte offset of each instruction
     const instrOffsets: number[] = [];
     let offset = 0;
     for (const instr of func.instructions) {
@@ -160,9 +207,10 @@ export function assemble(source: string): Uint8Array {
       }
       const refOffset = instrOffsets[ref.instrIndex]!;
       const targetOffset = instrOffsets[targetInstrIdx] ?? totalSize;
-      // JMP operands are relative to the position AFTER the full instruction
+      // Jump operands are relative to the position AFTER the full instruction.
       const instrSize = instructionSize(func.instructions[ref.instrIndex]!.op);
-      func.instructions[ref.instrIndex]!.operand = targetOffset - (refOffset + instrSize);
+      func.instructions[ref.instrIndex]!.operands[0] =
+        targetOffset - (refOffset + instrSize);
     }
 
     // Second pass: emit bytes
@@ -172,46 +220,35 @@ export function assemble(source: string): Uint8Array {
 
     for (const instr of func.instructions) {
       code[pos++] = instr.op;
-
-      switch (instr.op) {
-        case Op.PUSH_I64: {
-          view.setBigInt64(pos, BigInt(instr.operand ?? 0n), true);
-          pos += 8;
-          break;
+      const kinds = immediatesFor(instr.op);
+      for (let i = 0; i < kinds.length; i++) {
+        const value = instr.operands[i] ?? 0;
+        switch (kinds[i]!) {
+          case "u8":
+            view.setUint8(pos, Number(value));
+            pos += 1;
+            break;
+          case "u16":
+            view.setUint16(pos, Number(value), true);
+            pos += 2;
+            break;
+          case "u32":
+            view.setUint32(pos, Number(value), true);
+            pos += 4;
+            break;
+          case "i32":
+            view.setInt32(pos, Number(value), true);
+            pos += 4;
+            break;
+          case "i64":
+            view.setBigInt64(pos, BigInt(value), true);
+            pos += 8;
+            break;
+          case "f64":
+            view.setFloat64(pos, Number(value), true);
+            pos += 8;
+            break;
         }
-        case Op.PUSH_F64: {
-          view.setFloat64(pos, Number(instr.operand ?? 0), true);
-          pos += 8;
-          break;
-        }
-        case Op.PUSH_STR:
-        case Op.PUSH_BYTES:
-        case Op.CALL: {
-          view.setUint32(pos, Number(instr.operand ?? 0), true);
-          pos += 4;
-          break;
-        }
-        case Op.JMP:
-        case Op.JMP_IF:
-        case Op.JMP_UNLESS: {
-          view.setInt32(pos, Number(instr.operand ?? 0), true);
-          pos += 4;
-          break;
-        }
-        case Op.LOAD:
-        case Op.STORE:
-        case Op.ARRAY_NEW:
-        case Op.MAP_NEW: {
-          view.setUint16(pos, Number(instr.operand ?? 0), true);
-          pos += 2;
-          break;
-        }
-        case Op.SYSCALL: {
-          view.setUint16(pos, Number(instr.operand ?? 0), true);
-          pos += 2;
-          break;
-        }
-        // All other opcodes have no operand
       }
     }
 
@@ -223,32 +260,19 @@ export function assemble(source: string): Uint8Array {
     });
   }
 
+  if (executionMode === "finite" && tickRate !== 0) {
+    throw new Error(".tick_rate requires .mode continuous");
+  }
+
   return encodeBytecode({
-    version: 1,
+    version: BYTECODE_VERSION,
+    flags,
+    executionMode,
+    tickRate,
+    heapSize,
     constants,
     functions: moduleFunctions,
   });
 }
 
-function instructionSize(op: number): number {
-  switch (op) {
-    case Op.PUSH_I64:
-    case Op.PUSH_F64:
-      return 1 + 8;
-    case Op.PUSH_STR:
-    case Op.PUSH_BYTES:
-    case Op.CALL:
-    case Op.JMP:
-    case Op.JMP_IF:
-    case Op.JMP_UNLESS:
-      return 1 + 4;
-    case Op.LOAD:
-    case Op.STORE:
-    case Op.ARRAY_NEW:
-    case Op.MAP_NEW:
-    case Op.SYSCALL:
-      return 1 + 2;
-    default:
-      return 1;
-  }
-}
+export { OP_NAME };

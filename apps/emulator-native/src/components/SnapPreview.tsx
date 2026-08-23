@@ -3,6 +3,7 @@ import { Alert, StyleSheet, View } from "react-native";
 import {
   SnapView,
   type SnapActionHandlers,
+  type SnapInputSink,
   type SnapPage,
 } from "@farcaster/snap/react-native";
 import { useTheme } from "../ThemeContext";
@@ -13,9 +14,12 @@ export function SnapPreview({
   loading,
   onPostButton,
   onLinkButton,
+  onInput,
 }: {
   snap: SnapPageResponse;
   loading: boolean;
+  /** Sink for on-surface controls; absent for a snap with no live session. */
+  onInput?: SnapInputSink;
   onPostButton: (
     target: string,
     inputs: Record<string, unknown>,
@@ -75,6 +79,7 @@ export function SnapPreview({
             loading={loading}
             appearance={mode}
             colors={colors}
+            onInput={onInput}
           />
         </View>
       </View>

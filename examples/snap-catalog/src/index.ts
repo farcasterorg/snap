@@ -116,7 +116,7 @@ function welcomePage(base: string): SnapHandlerResult {
         },
         tagline: {
           type: "text",
-          props: { content: "Interactive feed cards. 16 components, 9 actions, one spec.", size: "sm", align: "center" },
+          props: { content: "Interactive feed cards. 17 components, 9 actions, one spec.", size: "sm", align: "center" },
         },
         hero: {
           type: "image",
@@ -508,7 +508,7 @@ function dataPage(base: string): SnapHandlerResult {
         page: {
           type: "stack",
           props: {},
-          children: ["heading", "step", "chart-label", "chart", "sep", "grid-label", "grid", "sep2", "multi-label", "multi-grid", "nav"],
+          children: ["heading", "step", "chart-label", "chart", "sep", "grid-label", "grid", "sep2", "multi-label", "multi-grid", "sep3", "canvas-label", "scene", "nav"],
         },
         heading: {
           type: "text",
@@ -516,7 +516,7 @@ function dataPage(base: string): SnapHandlerResult {
         },
         step: {
           type: "text",
-          props: { content: `${step("data")} — bar_chart and cell_grid`, size: "sm" },
+          props: { content: `${step("data")} — bar_chart, cell_grid, and canvas`, size: "sm" },
         },
         "chart-label": {
           type: "text",
@@ -581,6 +581,59 @@ function dataPage(base: string): SnapHandlerResult {
               { row: 2, col: 0, color: "amber" },
               { row: 2, col: 1, color: "amber" },
               { row: 2, col: 2, color: "amber" },
+            ],
+          },
+        },
+        sep3: { type: "separator", props: {} },
+        "canvas-label": {
+          type: "text",
+          props: { content: "canvas — draw ops, sprites, and on-surface controls", size: "sm" },
+        },
+        scene: {
+          type: "canvas",
+          props: {
+            width: 320,
+            height: 140,
+            background: "gray",
+            ops: [
+              { op: "rect", x: 0, y: 124, w: 320, h: 16, color: "green" },
+              { op: "line", x1: 0, y1: 70, x2: 320, y2: 70, color: "gray", width: 2 },
+              { op: "circle", x: 96, y: 92, r: 14, color: "purple" },
+              { op: "circle", x: 196, y: 52, r: 9, color: "amber" },
+              { op: "rect", x: 250, y: 96, w: 26, h: 26, color: "blue", fill: false },
+              // polygon: a closed outline, which is what a shape that rotates
+              // is drawn with.
+              { op: "polygon", points: [148, 52, 129, 59, 134, 52, 129, 45], color: "green", width: 2 },
+              // sprite: raster art declared below and drawn by name, anchored
+              // at its centre.
+              { op: "sprite", name: "coin", x: 220, y: 100, w: 20, h: 20 },
+              { op: "text", x: 10, y: 10, text: "score 1200", color: "teal", size: 14 },
+            ],
+            // Inline pixel art travels with the element, not with each frame.
+            // Palette entries are literal hex, so a sprite can hold a shade
+            // ramp that the eight named theme colors cannot express.
+            sprites: [
+              {
+                name: "coin",
+                w: 8,
+                h: 8,
+                palette: ["#FFF3C4", "#FFC93C", "#C98A0E", "#7A5200"],
+                pixels:
+                  "00333300" +
+                  "03211330" +
+                  "32111233" +
+                  "32111233" +
+                  "32111233" +
+                  "33112233" +
+                  "03323430" +
+                  "00344400",
+              },
+            ],
+            // Controls are drawn by the client over the surface and report
+            // input back to a continuous session.
+            controls: [
+              { control: "joystick", name: "aim", x: 34, y: 100, r: 22, color: "teal" },
+              { control: "button", name: "fire", x: 292, y: 104, r: 16, label: "go", color: "amber" },
             ],
           },
         },

@@ -91,6 +91,34 @@ Top-level fields: `version` (required, `"1.0"`), `theme` (optional, `{ accent: P
 - `rowHeight` (number, optional, 8–64): pixel height per row. Default: 28. Grid height = rows × rowHeight
 - `select` (optional): `"off"` | `"single"` | `"multiple"`. Default: `"off"`. Taps write to `inputs[name]`
 
+**canvas** — Drawing surface for simulations, games, and visualizations. Places objects at arbitrary positions, which no other element does.
+- `width` (number, required, positive integer): logical coordinate width
+- `height` (number, required, positive integer): logical coordinate height
+- `background` (PaletteColor, optional): surface fill. Default: theme muted
+- `ops` (array, required): draw operations, painted in order (later covers earlier)
+- `controls` (array, optional): interactive controls drawn over the ops
+- `sprites` (array, optional): artwork a `sprite` op can draw, by name
+
+Ops are discriminated by `op`. Colors are palette colors. Coordinates must be finite and may fall outside the surface — the renderer clips.
+- `{ op: "rect", x, y, w, h, color, fill?: boolean }` — `w`/`h` non-negative; `fill` default true
+- `{ op: "circle", x, y, r, color, fill?: boolean }` — `r` non-negative
+- `{ op: "line", x1, y1, x2, y2, color, width?: number }` — `width` default 1
+- `{ op: "text", x, y, text, color?: PaletteColor, size?: number }` — `size` default 8
+- `{ op: "sprite", name, x, y, w?, h?, rot?, flip_x?, flip_y? }` — draws a declared sprite, anchored at its CENTER. `rot` in radians about the center; `flip_x`/`flip_y` mirror about it. Naming an undeclared sprite draws nothing.
+- `{ op: "polygon", points: number[], color, width?: number }` — flat `[x0,y0,x1,y1,...]`, 3+ vertices, closes itself, outline only (no `fill`). One op and one rotation per vertex, where the same shape from `line` ops costs an op per edge and two rotations per shared vertex.
+
+Sprites are declared on the element and drawn by name, so the artwork travels once with the retained scene while each tick's delta carries only a name and a position. Two sources:
+- `{ name, w, h, palette: string[], pixels: string }` — inline pixel art. `palette` is 1-255 LITERAL `#rrggbb` colors, not palette names: pixel art needs gradients and shade ramps that eight theme names cannot express, at the cost of not following light/dark mode. `pixels` is row-major hex indices, `0` transparent. Index width is DERIVED from the palette: one hex digit at <=15 entries, two beyond, so length is `w * h` or `w * h * 2`. No count or size cap: for a compute snap the art is bytecode constants, already bounded by the 64 KiB constant pool and 256 KiB module. No asset host, works offline, snap stays self-contained.
+- `{ name, url, w, h }` — full-color artwork the client fetches. Costs a network dependency; an unreachable host draws a gap.
+
+Controls are declared, not drawn: the client renders them so they look native to the device, and a control reports input where an op does not. `x`/`y` are the center and `r` is both the drawn and the touch radius, in canvas units.
+- `{ control: "button", name, x, y, r, label?: string, color?: PaletteColor }` — reports `name` as one byte, 1 on press and 0 on release
+- `{ control: "joystick", name, x, y, r, color?: PaletteColor }` — reports `<name>_x` and `<name>_y`, each an i16 axis in [-1, 1]; a released stick reports zero on both
+
+Each control `name` should match an entry in the compute envelope's `inputs`. Controls draw on a static render but are inert there — nothing consumes their input without a live session.
+
+The surface scales to the available width and keeps its aspect ratio, so use your own units. Ops rather than pixels: a 320x240 RGBA frame is 300 KB, past the state value limits, and too costly to emit per tick. A continuous snap redraws by patching one canvas element's `ops`, so a frame is a single scene delta.
+
 ### Container Components
 
 **stack** — Layout container.

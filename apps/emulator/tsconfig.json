@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
-    "target": "es5",
+    // SnapVM represents i64 with BigInt, so es5 cannot typecheck the compute
+    // package at all. Next transpiles with SWC regardless; this governs
+    // typechecking only.
+    "target": "es2020",
     "lib": [
       "dom",
       "dom.iterable",

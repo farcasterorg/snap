@@ -1,10 +1,19 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "ES2022",
-    "moduleResolution": "node16",
-    "declaration": true,
-    "outDir": "dist",
+    "module": "ESNext",
+    // Bundler resolution rather than node16: the package is consumed from
+    // source (`main`/`types` point at `src/index.ts`), and every consumer —
+    // vitest, tsx, Metro, Next — resolves the extensionless relative imports
+    // this source uses. `node16` would require an explicit `.js` on each and
+    // is invalid alongside a non-Node16 `module`, which is why nothing here
+    // was ever typechecked.
+    "moduleResolution": "bundler",
+    // No emit: consumers resolve `main`/`types` to `src/index.ts` and
+    // transpile it themselves, so a `dist` would be an unused second copy —
+    // and an unusable one, since these extensionless imports are not valid
+    // Node ESM. `build` is a typecheck.
+    "noEmit": true,
     "rootDir": "src",
     "strict": true,
     "esModuleInterop": true,

@@ -8,6 +8,7 @@ import {
   DEFAULT_THEME_ACCENT,
   PALETTE_LIGHT_HEX,
   PALETTE_COLOR_ACCENT,
+  resolveSprites,
 } from "@farcaster/snap";
 
 // ─── OG meta ────────────────────────────────────────────
@@ -477,6 +478,100 @@ function renderElement(key: string, spec: SnapSpec, accent: string): string {
       }
       html += `</div>`;
       return html;
+    }
+    case "canvas": {
+      // SVG, matching the client renderers: the ops are already declarative in
+      // a logical space, so a viewBox does the scaling and nothing has to be
+      // rasterized server-side.
+      const width = Number(p.width ?? 100);
+      const height = Number(p.height ?? 100);
+      const ops = Array.isArray(p.ops)
+        ? (p.ops as Array<Record<string, unknown>>)
+        : [];
+      const background = p.background
+        ? colorHex(String(p.background), accent)
+        : "#F3F4F6";
+
+      // Sprites are declared on the element and referenced by name, so they
+      // resolve once here rather than per op.
+      const sprites = resolveSprites(p.sprites as unknown[] | undefined);
+
+      let shapes = "";
+      for (const op of ops) {
+        const tint = op.color ? colorHex(String(op.color), accent) : "#111827";
+        const filled = op.fill !== false;
+        const paint = filled
+          ? `fill="${tint}"`
+          : `fill="none" stroke="${tint}" stroke-width="1"`;
+
+        switch (op.op) {
+          case "rect":
+            shapes += `<rect x="${Number(op.x)}" y="${Number(op.y)}" width="${Number(op.w)}" height="${Number(op.h)}" ${paint}/>`;
+            break;
+          case "circle":
+            shapes += `<circle cx="${Number(op.x)}" cy="${Number(op.y)}" r="${Number(op.r)}" ${paint}/>`;
+            break;
+          case "line":
+            shapes += `<line x1="${Number(op.x1)}" y1="${Number(op.y1)}" x2="${Number(op.x2)}" y2="${Number(op.y2)}" stroke="${tint}" stroke-width="${op.width != null ? Number(op.width) : 1}" stroke-linecap="round"/>`;
+            break;
+          case "polygon": {
+            const pts = Array.isArray(op.points) ? (op.points as number[]) : [];
+            const path: string[] = [];
+            for (let i = 0; i + 1 < pts.length; i += 2) {
+              path.push(`${Number(pts[i])},${Number(pts[i + 1])}`);
+            }
+            shapes += `<polygon points="${path.join(" ")}" fill="none" stroke="${tint}" stroke-width="${op.width != null ? Number(op.width) : 1}" stroke-linejoin="round"/>`;
+            break;
+          }
+          case "sprite": {
+            const sprite = sprites.get(String(op.name));
+            // A missing sprite draws nothing rather than a placeholder.
+            if (!sprite) break;
+            const sw = op.w != null ? Number(op.w) : sprite.width;
+            const sh = op.h != null ? Number(op.h) : sprite.height;
+            const cx = Number(op.x);
+            const cy = Number(op.y);
+            const parts: string[] = [];
+            if (op.rot) parts.push(`rotate(${(Number(op.rot) * 180) / Math.PI} ${cx} ${cy})`);
+            if (op.flip_x || op.flip_y) {
+              parts.push(
+                `translate(${cx} ${cy}) scale(${op.flip_x ? -1 : 1} ${op.flip_y ? -1 : 1}) translate(${-cx} ${-cy})`,
+              );
+            }
+            const transform = parts.length > 0 ? ` transform="${parts.join(" ")}"` : "";
+            const rendering = sprite.pixelated ? ` style="image-rendering:pixelated"` : "";
+            shapes += `<image href="${esc(sprite.src)}" x="${cx - sw / 2}" y="${cy - sh / 2}" width="${sw}" height="${sh}" preserveAspectRatio="none"${transform}${rendering}/>`;
+            break;
+          }
+          case "text":
+            shapes += `<text x="${Number(op.x)}" y="${Number(op.y)}" fill="${tint}" font-size="${op.size != null ? Number(op.size) : 8}" font-family="ui-monospace, Menlo, monospace" dominant-baseline="hanging">${esc(String(op.text ?? ""))}</text>`;
+            break;
+        }
+      }
+
+      // Controls are drawn but inert: this page is a static render, and the
+      // session that would consume their input runs on the client.
+      const controls = Array.isArray(p.controls)
+        ? (p.controls as Array<Record<string, unknown>>)
+        : [];
+      for (const c of controls) {
+        const tint = c.color ? colorHex(String(c.color), accent) : "#111827";
+        const cx = Number(c.x);
+        const cy = Number(c.y);
+        const r = Number(c.r);
+
+        if (c.control === "joystick") {
+          shapes += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${tint}" stroke-width="1.5" opacity="0.5"/>`;
+          shapes += `<circle cx="${cx}" cy="${cy}" r="${r * 0.42}" fill="${tint}" opacity="0.85"/>`;
+        } else {
+          shapes += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${tint}" fill-opacity="0.45" stroke="${tint}" stroke-width="1.5"/>`;
+          if (c.label != null) {
+            shapes += `<text x="${cx}" y="${cy}" fill="#FFFFFF" font-size="${r * 0.8}" font-family="ui-monospace, Menlo, monospace" text-anchor="middle" dominant-baseline="central">${esc(String(c.label))}</text>`;
+          }
+        }
+      }
+
+      return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" role="img" style="width:100%;height:auto;display:block;border-radius:8px;background:${background}">${shapes}</svg>`;
     }
     default:
       return "";

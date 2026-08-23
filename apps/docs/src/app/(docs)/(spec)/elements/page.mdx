@@ -1,6 +1,6 @@
 # Elements
 
-Snaps are built from 16 components organized into four categories. Every component lives
+Snaps are built from 17 components organized into four categories. Every component lives
 in `ui.elements` as a named entry. The `type` field names the component; `props` carries
 its configuration; `children` names child element IDs; `on` binds event handlers.
 
@@ -25,10 +25,11 @@ its configuration; `children` names child element IDs; `on` binds event handlers
 | 10 | [text](#text) | Display | Text block with size and weight |
 | 11 | [bar_chart](#bar_chart) | Data | Horizontal bar chart with labeled bars |
 | 12 | [cell_grid](#cell_grid) | Data | Colored cell grid, optionally interactive |
-| 13 | [input](#input) | Field | Text or number input |
-| 14 | [slider](#slider) | Field | Numeric range slider |
-| 15 | [switch](#switch) | Field | Boolean toggle |
-| 16 | [toggle_group](#toggle_group) | Field | Single or multi-select choice group |
+| 13 | [canvas](#canvas) | Data | Drawing surface for simulations and games |
+| 14 | [input](#input) | Field | Text or number input |
+| 15 | [slider](#slider) | Field | Numeric range slider |
+| 16 | [switch](#switch) | Field | Boolean toggle |
+| 17 | [toggle_group](#toggle_group) | Field | Single or multi-select choice group |
 
 **Field components** (`input`, `slider`, `switch`, `toggle_group`) collect user input.
 Their values are sent in the POST payload under `inputs[name]` when a `submit` action
@@ -382,6 +383,159 @@ Grid of colored cells for pixel art, game boards, color pickers, and small data 
   }
 }
 ```
+
+---
+
+## canvas
+
+Drawing surface for content that moves — simulations, games, visualizations. Other elements lay out flow content and `cell_grid` addresses a coarse lattice; `canvas` places objects at arbitrary positions.
+
+Content is an ordered list of draw operations, painted back to front, in a logical coordinate space set by `width` and `height`. The surface scales to the available width and keeps that aspect ratio, so a snap works in its own units and never has to know the device's.
+
+Ops rather than pixels: a 320×240 RGBA frame is 300 KB, far past the 1 KiB shared-state and 4 KiB user-state value limits, and a snap emitting one per tick would exhaust its gas budget before drawing anything. A few dozen ops cost almost nothing to emit or send, and stay sharp at any density.
+
+<ElementPreview type="canvas" />
+
+| Prop | Type | Required | Default | Description |
+|------|------|----------|---------|-------------|
+| `width` | number | Yes | | Logical coordinate width (positive integer) |
+| `height` | number | Yes | | Logical coordinate height (positive integer) |
+| `background` | PaletteColor | No | theme muted | Surface fill |
+| `ops` | object[] | Yes | | Draw operations, painted in order |
+| `controls` | object[] | No | | Interactive controls drawn over the ops |
+| `sprites` | object[] | No | | Artwork a `sprite` op can draw, by name |
+
+### Draw Operations
+
+Every op carries an `op` discriminator. Colors are palette colors. Positions may fall outside the surface — the renderer clips, so a simulation need not clamp before drawing.
+
+| `op` | Props | Description |
+|------|-------|-------------|
+| `"rect"` | `x` `y` `w` `h` `color` `fill?` | Rectangle from its top-left corner |
+| `"circle"` | `x` `y` `r` `color` `fill?` | Circle about its center |
+| `"line"` | `x1` `y1` `x2` `y2` `color` `width?` | Line segment |
+| `"text"` | `x` `y` `text` `color?` `size?` | Text from its top-left corner |
+| `"polygon"` | `points` `color` `width?` | Closed outline through a list of vertices |
+| `"sprite"` | `name` `x` `y` `w?` `h?` `rot?` `flip_x?` `flip_y?` | A declared sprite, anchored at its centre |
+
+`fill` defaults to `true`; set it `false` for an outline. `width` defaults to `1`, `size` to `8`, both in canvas units.
+
+`polygon` takes a flat `points` list — `[x0, y0, x1, y1, ...]`, three vertices or more — and closes itself from the last vertex back to the first. Flat rather than nested pairs because a program builds one in a loop, where pushing two numbers per vertex is half the allocations of pushing a two-element array. It draws an outline and takes no `fill`: the catalog renders on surfaces with no polygon primitive to fill, and a fill that worked on some clients and not others would be worse than one that never existed.
+
+A shape built from `line` ops instead costs one op per edge and rotates each shared vertex twice. As one op it costs one rotation per vertex, which is what makes a field of rotating sprites affordable inside a tick's gas budget.
+
+```json
+{
+  "type": "canvas",
+  "props": {
+    "width": 320,
+    "height": 240,
+    "background": "gray",
+    "ops": [
+      { "op": "rect", "x": 0, "y": 220, "w": 320, "h": 20, "color": "green" },
+      { "op": "circle", "x": 160, "y": 120, "r": 12, "color": "purple" },
+      { "op": "line", "x1": 0, "y1": 120, "x2": 320, "y2": 120, "color": "gray", "width": 2 },
+      { "op": "text", "x": 8, "y": 8, "text": "score 1200", "color": "teal", "size": 12 },
+      { "op": "polygon", "points": [171, 120, 152, 127, 157, 120, 152, 113], "color": "green", "width": 1.5 }
+    ]
+  }
+}
+```
+
+A continuous snap redraws by patching this one element's `ops` each tick, so a frame is a single scene delta rather than a rebuilt tree.
+
+### Sprites
+
+Sprites are declared on the element and drawn by name. That split is what makes
+them affordable: the scene is retained, so the artwork travels once and each
+tick's delta carries only a name, a position, and an angle per sprite.
+
+Two sources. **Inline pixel art** puts the art in the snap itself — no asset
+host, works offline, and the snap stays a single verifiable artifact. `pixels`
+is a row-major string of hex indices: `0` is transparent and the rest index the
+sprite's own `palette`. Indices rather than colours because a sprite is mostly
+repetition — a 16x16 sprite is 256 characters where the same image as a base64
+PNG is several times that.
+
+Index width follows from the palette rather than being declared: **one hex digit
+while the palette holds 15 entries or fewer, two beyond that**, up to 255. A
+small sprite never pays for the larger range, and there is no width field that
+can contradict the data.
+
+A sprite `palette` is literal `#rrggbb`, unlike every other colour in the
+catalog. Pixel art is authored against specific colours, and eight theme names
+cannot express a gradient or a shade ramp. The trade is that a sprite does not
+follow the viewer's light and dark mode — an author who wants that draws with
+`polygon` and named colours instead. Inline art is capped at 4096 pixels — area,
+not edge length, since the payload is one character per pixel.
+
+**A URL** gives full-colour artwork at any resolution, at the cost of a network
+dependency: the client must fetch it before the first frame that uses it, and an
+unreachable host draws a gap.
+
+```json
+{
+  "type": "canvas",
+  "props": {
+    "width": 320,
+    "height": 240,
+    "ops": [
+      { "op": "sprite", "name": "backdrop", "x": 160, "y": 120 },
+      { "op": "sprite", "name": "ship", "x": 160, "y": 120, "w": 24, "h": 24, "rot": 1.57 }
+    ],
+    "sprites": [
+      {
+        "name": "ship",
+        "w": 4, "h": 4,
+        "palette": ["#28A948", "#00AC96"],
+        "pixels": "0110" + "1221" + "1221" + "0110"
+      },
+      { "name": "backdrop", "url": "https://example.com/bg.png", "w": 320, "h": 240 }
+    ]
+  }
+}
+```
+
+A `sprite` op is anchored at its **centre**, matching `circle` — a game entity's
+position is its centre, and `rot` (radians, the unit the VM's trig uses) turns it
+about itself. `w`/`h` override the declared size; `flip_x`/`flip_y` mirror about
+the centre, so one walk cycle serves both directions. A `sprite` op naming
+something that was not declared draws nothing, rather than a placeholder that
+would flash on every frame.
+
+Inline art is drawn without smoothing where the renderer allows it, so pixel art
+stays crisp when scaled up.
+
+### Controls
+
+A simulation's controls belong where the simulation is: a thumb stick over the field is a different thing from a row of buttons beneath it, and only the snap knows where its own controls should sit relative to what it draws. Declare them and the client draws them, so they look native to the device and follow its touch conventions instead of being reimplemented per snap out of rectangles.
+
+Controls are declared rather than drawn as ops because a control has behavior — it reports input — which an op does not.
+
+| `control` | Props | Reports |
+|-----------|-------|---------|
+| `"button"` | `name` `x` `y` `r` `label?` `color?` | `name`, one byte: `1` on press, `0` on release |
+| `"joystick"` | `name` `x` `y` `r` `color?` | `<name>_x` and `<name>_y`, each an i16 axis in [-1, 1] |
+
+`x` and `y` are the control's center and `r` is both its drawn and its touch radius, all in canvas units. A joystick reports two events because an axis encodes as a single scalar — a two-dimensional stick has to arrive as two. A released stick reports zero on both axes.
+
+```json
+{
+  "type": "canvas",
+  "props": {
+    "width": 320,
+    "height": 240,
+    "background": "gray",
+    "ops": [],
+    "controls": [
+      { "control": "joystick", "name": "aim", "x": 44, "y": 196, "r": 30, "color": "teal" },
+      { "control": "button", "name": "fire", "x": 276, "y": 196, "r": 26, "label": "fire", "color": "amber" }
+    ]
+  }
+}
+```
+
+Each `name` should match an entry in the compute envelope's `inputs`, so a client that cannot draw the surface still knows what the snap reads. Controls draw on a static render too, but are inert there: nothing consumes their input without a live session.
 
 ---
 

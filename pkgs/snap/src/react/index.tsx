@@ -4,6 +4,15 @@ import type { Spec } from "@json-render/core";
 import { snapJsonRenderCatalog } from "../ui/index.js";
 import { SnapCatalogView } from "./catalog-renderer";
 import { SnapPreviewAccentProvider } from "./accent-context";
+import { SnapInputProvider, type SnapInputSink } from "../input-context";
+import { snapPageStructureKey } from "../page-structure-key";
+
+export {
+  SnapInputProvider,
+  useSnapInput,
+  type SnapInputSignal,
+  type SnapInputSink,
+} from "../input-context";
 import { resolveSnapPaletteHex } from "./lib/resolve-palette-hex";
 import { snapPreviewPrimaryCssProperties } from "./lib/preview-primary-css";
 import {
@@ -25,12 +34,33 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/**
+ * Compute envelope as it appears on the wire. This mirrors the input side of
+ * `snapComputeSchema` — every field the author may omit is optional here, and
+ * defaults are resolved by validation rather than by consumers of this type.
+ */
 export type SnapCompute = {
   bytecode: string;
   entrypoint?: string;
+  execution_mode?: "finite" | "continuous";
   gas_limit?: number;
+  capabilities?: Array<
+    "shared_state" | "user_state" | "cast" | "react" | "link" | "user_data"
+  >;
   exports?: string[];
   state_schema?: Record<string, string>;
+  /** Inputs the snap listens for, so a client can render controls (§2, §6.4). */
+  inputs?: Array<{
+    name: string;
+    kind: "button" | "axis";
+    label?: string;
+  }>;
+  heap_size?: number;
+  // Continuous only.
+  tick_rate?: number;
+  tick_gas_limit?: number;
+  session_gas_limit?: number;
+  checkpoint_interval?: number;
 };
 
 export type SnapPage = {
@@ -176,16 +206,49 @@ export function SnapView({
   handlers,
   loading = false,
   appearance = "dark",
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
   loading?: boolean;
   appearance?: "light" | "dark";
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const spec = snap.ui;
+
+  /**
+   * Identity of the *page*, as opposed to the frame.
+   *
+   * A continuous session hands us a freshly built spec on every tick — the
+   * retained scene is serialized anew each frame — so spec identity says
+   * nothing about whether the user navigated. Keying on structure instead
+   * means a tick that only patches props is reconciled, while a genuinely new
+   * page still remounts.
+   */
+  const structureKey = useMemo(() => snapPageStructureKey(spec), [spec]);
+
+  /**
+   * Held stable across frames for the same reason: this is handed to the
+   * renderer as `state`, and a new object every tick would reset controlled
+   * inputs sixty times a second. `state` is small, so comparing its content is
+   * cheaper than the churn.
+   *
+   * Structure is folded in so a genuinely new page always yields a fresh
+   * object, and so clears whatever the last page left in `stateRef` — two
+   * pages can carry identical `state` while being different pages.
+   */
+  const stateKey = useMemo(
+    () => `${structureKey}|${JSON.stringify(spec.state ?? null)}`,
+    [spec, structureKey],
+  );
   const initialState = useMemo(
     () => spec.state ?? { inputs: {} },
-    [spec],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stateKey],
   );
 
   const stateRef = useRef<Record<string, unknown>>(initialState);
@@ -209,10 +272,14 @@ export function SnapView({
     }
   }, [spec]);
 
+  // Remount on a new page so component-local state — an uncontrolled field, a
+  // running animation — does not carry over. Never on a scene delta: remounting
+  // mid-gesture destroys the element handling it, which is what made an
+  // on-canvas joystick report its first touch and then go deaf to the drag.
   const [pageKey, setPageKey] = useState(0);
   useEffect(() => {
     setPageKey((k) => k + 1);
-  }, [spec]);
+  }, [structureKey]);
 
   const showConfetti = snap.effects?.includes("confetti");
 
@@ -314,16 +381,18 @@ export function SnapView({
 
       <div style={previewSurfaceStyle}>
         <SnapPreviewAccentProvider pageAccent={snap.theme?.accent} appearance={appearance}>
+          <SnapInputProvider onInput={onInput}>
           <SnapCatalogView
             key={pageKey}
             spec={spec}
             state={initialState}
             loading={false}
-            onStateChange={(changes) => {
+            onStateChange={(changes: Record<string, unknown> | { path: string; value: unknown }[]) => {
               applyStatePaths(stateRef.current, changes);
             }}
             onAction={handleAction}
           />
+          </SnapInputProvider>
         </SnapPreviewAccentProvider>
       </div>
     </div>

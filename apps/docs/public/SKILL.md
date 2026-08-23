@@ -73,6 +73,24 @@ Design guidance:
 - Use `bar_chart` for ranked/comparative data (horizontal bars, 1-6 items).
 - Use `cell_grid` for game boards, pixel art, or color matrices (2-32 cols, 2-16 rows).
   Set `select: "single"` or `"multiple"` to let users tap cells.
+- Use `canvas` for anything that moves or needs arbitrary positions — simulations, games,
+  diagrams. Give it a logical `width`/`height` and a list of `ops`
+  (`rect`, `circle`, `line`, `text`, `polygon`), painted in order. Use
+  `polygon` for a shape that rotates — a ship, a rock, an arrow — since it costs
+  one op where the same outline in `line` ops costs one per edge. The surface scales to
+  the available width, so work in your own units. Draw ops, not pixels: a full frame
+  buffer would blow the state value limits.
+- Add `sprites` to a `canvas` for raster art, drawn by a `sprite` op naming
+  one. Inline pixel art (`pixels`, row-major hex indices, `0` transparent, the rest
+  indexing a `palette` of up to 255 literal `#rrggbb` colors — one digit per pixel at
+  <=15 entries, two beyond) keeps the snap self-contained; a `url` gives full color at
+  the cost of a fetch. Sprite palettes are hex, not theme names, so they do not follow
+  light/dark mode. Sprites do what polygons cannot: frame animation by name swap,
+  `flip_x` mirroring, and full-color artwork.
+- Add `controls` to a `canvas` when a continuous snap needs to be played:
+  `button` reports one byte on press and release, `joystick` reports `<name>_x` and
+  `<name>_y` axes. The client draws them, so they look native and follow the device's
+  touch conventions. Match each `name` to an entry in the compute envelope's `inputs`.
 - Keep strings within component char limits (see
   [Constraints](https://docs.farcaster.xyz/snap/constraints)).
 

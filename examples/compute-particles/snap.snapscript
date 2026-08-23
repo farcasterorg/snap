@@ -1,0 +1,256 @@
+// A particle fountain: an entity pool simulated at 60 Hz on the client.
+//
+// This is the §13.2 shape — `Particles[0..N]` held in the typed heap and
+// updated in a loop — which needs a runtime index into a typed heap array. It
+// also uses the standard library for direction vectors, `session.seed` for
+// deterministic randomness, and tick inputs for interaction. Each tick patches
+// one retained-scene element with the frame's draw ops.
+
+struct Particle {
+  f32 x
+  f32 y
+  f32 vx
+  f32 vy
+  f32 life
+  i32 alive
+}
+
+session var particles: array<Particle> = heap Particle[48]
+session var spawned = 0
+session var retired = 0
+session var best = 0
+
+// Where the on-canvas stick is pushed, in [-1, 1] on each axis, and whether the
+// on-canvas button is held. Both are session state rather than tick-locals
+// because a control reports only when it changes: a stick held still sends
+// nothing, so the last reported position has to survive to the next tick.
+session var aim_x = 0.0
+session var aim_y = 0.0
+session var firing = 0
+
+fn CAPACITY() -> i64 { 48 }
+fn GRAVITY() -> f64 { 260.0 }
+
+// The canvas's logical coordinate space. Simulation units are canvas units, so
+// nothing has to be rescaled to draw — the surface scales to the device.
+fn WORLD_W() -> f64 { 320.0 }
+fn WORLD_H() -> f64 { 240.0 }
+fn ORIGIN_X() -> f64 { 160.0 }
+fn ORIGIN_Y() -> f64 { 200.0 }
+
+export fn init() {
+  var i = 0
+  while i < CAPACITY() {
+    // A runtime index into an array of structs: `particles[i]` derives a
+    // reference at `i * sizeof(Particle)` and the field access adds its static
+    // offset on top.
+    particles[i].alive = 0
+    particles[i].life = 0.0
+    i = i + 1
+  }
+
+  best = @state_get("best") ?? 0
+
+  @ui_scene({
+    "root": "stage",
+    "elements": {
+      "stage": {
+        "type": "stack",
+        "props": { "direction": "vertical", "gap": "sm" },
+        "children": ["field", "readout"]
+      },
+      "field": {
+        "type": "canvas",
+        "props": {
+          "width": 320, "height": 240, "background": "gray", "ops": [],
+          // Controls drawn on the surface rather than under it: the stick aims
+          // the emitter, so it belongs over the field it is aiming into. The
+          // client draws and drives them; the program only sees the events.
+          "controls": [
+            { "control": "joystick", "name": "aim", "x": 44.0, "y": 196.0, "r": 30.0, "color": "teal" },
+            { "control": "button", "name": "fire", "x": 276.0, "y": 196.0, "r": 26.0, "label": "fire", "color": "amber" }
+          ]
+        }
+      },
+      "readout": { "type": "text", "props": { "content": "hold fire" } }
+    }
+  })
+}
+
+// Decode a §6.4 axis event: a little-endian i16 in units of 1/32768.
+//
+// The wire form is quantized rather than a float so that two devices sampling
+// the same physical stick position produce identical bytes, which is what makes
+// the input trace hashable.
+fn axis(v: bytes) -> f64 {
+  var raw = v[0] + v[1] * 256
+  if raw >= 32768 {
+    raw = raw - 65536
+  }
+  return to_f64(raw) / 32768.0
+}
+
+// Where the fountain currently emits from, clamped inside the field so the
+// stick cannot push the emitter off the canvas.
+fn emit_x() -> f64 {
+  let x = ORIGIN_X() + aim_x * 130.0
+  if x < 12.0 { return 12.0 }
+  if x > WORLD_W() - 12.0 { return WORLD_W() - 12.0 }
+  return x
+}
+
+fn emit_y() -> f64 {
+  let y = ORIGIN_Y() + aim_y * 70.0
+  if y < 12.0 { return 12.0 }
+  if y > WORLD_H() - 12.0 { return WORLD_H() - 12.0 }
+  return y
+}
+
+// Find a free slot, or -1. The pool is fixed, so a burst simply does less work
+// when the field is full rather than allocating.
+fn free_slot() -> i64 {
+  var i = 0
+  while i < CAPACITY() {
+    if particles[i].alive == 0 {
+      return i
+    }
+    i = i + 1
+  }
+  return 0 - 1
+}
+
+// Emit one particle at a deterministic pseudo-random angle and speed.
+//
+// The randomness comes from `session.seed`, which mixes the snap instance, the
+// FID, the session, the checkpoint nonce, the tick, and a domain string — so a
+// replay of the same segment produces exactly the same fountain.
+fn spawn(n: i64) {
+  let seed = @session_seed("spawn")
+  var k = 0
+  while k < n {
+    let slot = free_slot()
+    if slot < 0 {
+      return null
+    }
+
+    // Two bytes of the seed, offset by the burst index so particles in one
+    // tick differ from each other. Indexing bytes at a runtime position works
+    // the same as indexing anything else.
+    let a = seed[(k * 2) % 32]
+    let b = seed[(k * 2 + 1) % 32]
+
+    let angle = to_f64(a) / 255.0 * 6.283185307179586
+    let speed = 60.0 + to_f64(b) / 255.0 * 90.0
+
+    particles[slot].x = emit_x()
+    particles[slot].y = emit_y()
+    particles[slot].vx = cos(angle) * speed
+    particles[slot].vy = 0.0 - sin(angle) * speed - 40.0
+    particles[slot].life = 1.2 + to_f64(b) / 255.0
+    particles[slot].alive = 1
+
+    spawned = spawned + 1
+    k = k + 1
+  }
+  return null
+}
+
+export fn tick(tick: i64, dt: f64, inputs: array) {
+  // Device input arrives as tick-indexed events, already canonically ordered.
+  //
+  // A joystick reports two events because §6.4 encodes an axis as one scalar —
+  // a two-dimensional stick has to arrive as `aim_x` and `aim_y`.
+  var e = 0
+  while e < @array_len(inputs) {
+    let kind = inputs[e]["type"]
+    let raw = inputs[e]["value"]
+
+    if kind == "aim_x" {
+      aim_x = axis(raw)
+    }
+    if kind == "aim_y" {
+      aim_y = axis(raw)
+    }
+    if kind == "fire" {
+      // A button reports one byte on press and again on release, so the held
+      // state is whatever the last event said.
+      firing = raw[0]
+    }
+    if kind == "spawn" {
+      spawn(8)
+    }
+    e = e + 1
+  }
+
+  // Holding the button emits continuously rather than once per press, which is
+  // what makes the stick worth aiming.
+  if firing == 1 {
+    spawn(3)
+  }
+
+  // Integrate the pool and paint it.
+  var ops = []
+  var live = 0
+  var j = 0
+  while j < CAPACITY() {
+    if particles[j].alive == 1 {
+      particles[j].life = particles[j].life - dt
+
+      if particles[j].life <= 0.0 {
+        particles[j].alive = 0
+        retired = retired + 1
+      } else {
+        particles[j].vy = particles[j].vy + GRAVITY() * dt
+        particles[j].x = particles[j].x + particles[j].vx * dt
+        particles[j].y = particles[j].y + particles[j].vy * dt
+
+        // Faster particles are drawn brighter, so the stdlib is doing visible
+        // work rather than being called for show.
+        let speed = hypot(particles[j].vx, particles[j].vy)
+        var tint = "purple"
+        if speed > 140.0 { tint = "amber" }
+        if speed > 220.0 { tint = "red" }
+
+        // Radius tracks remaining life, so particles fade out as they expire.
+        ops = @array_push(ops, {
+          "op": "circle",
+          "x": particles[j].x,
+          "y": particles[j].y,
+          "r": 1.5 + particles[j].life * 2.0,
+          "color": tint
+        })
+        live = live + 1
+      }
+    }
+    j = j + 1
+  }
+
+  // The emitter itself, so the stick has something visible to move.
+  ops = @array_push(ops, {
+    "op": "circle", "x": emit_x(), "y": emit_y(), "r": 4.0,
+    "color": "teal", "fill": false
+  })
+
+  // One delta carrying the frame: the scene is retained, so the canvas element
+  // is patched rather than the tree rebuilt.
+  @ui_update("field", { "ops": ops })
+  @ui_update("readout", {
+    "content": "live " + to_str(live) + " · spawned " + to_str(spawned)
+  })
+
+  // No `session.commit` here on purpose. A fountain has no moment that is
+  // semantically a boundary — every tick is like the last — so forcing a
+  // checkpoint would just close them faster than the interval asks for, and
+  // `spawned > best` in particular is true after every burst because both
+  // counters only ever rise. The interval drives checkpoints, and the total is
+  // persisted once at shutdown.
+  if spawned > best {
+    best = spawned
+  }
+}
+
+// Called once as the session ends (§5.5), before the final checkpoint is
+// sealed, so this write rides in that checkpoint.
+export fn shutdown(reason: string) {
+  @state_set("best", best)
+}

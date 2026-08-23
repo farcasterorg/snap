@@ -17,6 +17,7 @@ import { stackProps } from "./stack.js";
 import { textProps } from "./text.js";
 import { barChartProps } from "./bar-chart.js";
 import { cellGridProps } from "./cell-grid.js";
+import { canvasProps } from "./canvas.js";
 
 const snapClientParams = z.object({
   client_action: z.record(z.string(), z.unknown()),
@@ -30,6 +31,11 @@ const snapClientParams = z.object({
  */
 export const snapJsonRenderCatalog = defineCatalog(snapJsonRenderSchema, {
   components: {
+    canvas: {
+      props: canvasProps,
+      description:
+        "Drawing surface for simulations and games — an ordered list of rect, circle, line, text, and polygon ops in a logical coordinate space that scales to the available width. Draws named sprites — inline pixel art or fetched images — declared once on the element. Optional on-surface button and joystick controls report input back to a continuous session.",
+    },
     badge: {
       props: badgeProps,
       description:

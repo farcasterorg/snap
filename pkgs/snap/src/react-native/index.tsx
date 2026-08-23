@@ -3,6 +3,8 @@ import { snapJsonRenderCatalog } from "@farcaster/snap/ui";
 import { SnapCatalogView } from "./catalog-renderer";
 import { SnapThemeProvider, useSnapTheme, type SnapNativeColors } from "./theme";
 import { hexToRgba } from "./use-snap-palette";
+import { SnapInputProvider, type SnapInputSink } from "../input-context";
+import { snapPageStructureKey } from "../page-structure-key";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
@@ -57,6 +59,12 @@ export type SnapActionHandlers = {
 
 export { useSnapTheme, hexToRgba };
 export type { SnapNativeColors };
+export {
+  SnapInputProvider,
+  useSnapInput,
+  type SnapInputSignal,
+  type SnapInputSink,
+} from "../input-context";
 
 // ─── Internal helpers ─────────────────────────────────
 
@@ -115,6 +123,31 @@ function SnapViewInner({
   const spec = snap.ui;
   const accentHex = resolveAccentHex(snap.theme?.accent, mode);
 
+  /**
+   * Identity of the *page*, as opposed to the frame.
+   *
+   * A continuous session hands us a freshly built spec on every tick — the
+   * retained scene is serialized anew each frame — so spec identity says
+   * nothing about whether the user navigated. Keying on structure instead
+   * means a tick that only patches props is reconciled, while a genuinely new
+   * page still remounts.
+   */
+  const structureKey = useMemo(() => snapPageStructureKey(spec), [spec]);
+
+  /**
+   * Held stable across frames for the same reason: this is handed to the
+   * renderer as `state`, and a new object every tick would reset controlled
+   * inputs sixty times a second. `state` is small, so comparing its content is
+   * cheaper than the churn.
+   *
+   * Structure is folded in so a genuinely new page always yields a fresh
+   * object, and so clears whatever the last page left in `stateRef` — two
+   * pages can carry identical `state` while being different pages.
+   */
+  const stateKey = useMemo(
+    () => `${structureKey}|${JSON.stringify(spec.state ?? null)}`,
+    [spec, structureKey],
+  );
   const initialState = useMemo(
     () => ({
       ...(spec.state ?? {}),
@@ -124,7 +157,8 @@ function SnapViewInner({
         ...(snap.theme ? { accent: snap.theme.accent } : {}),
       },
     }),
-    [spec, snap.theme],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stateKey, snap.theme],
   );
 
   const stateRef = useRef<Record<string, unknown>>(initialState);
@@ -148,10 +182,14 @@ function SnapViewInner({
     }
   }, [spec]);
 
+  // Remount on a new page so component-local state — an uncontrolled field, a
+  // running animation — does not carry over. Never on a scene delta: remounting
+  // mid-gesture destroys the view handling it, which is what made an on-canvas
+  // joystick report its first touch and then go deaf to the drag.
   const [pageKey, setPageKey] = useState(0);
   useEffect(() => {
     setPageKey((k) => k + 1);
-  }, [spec]);
+  }, [structureKey]);
 
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
@@ -240,16 +278,24 @@ export function SnapView({
   loading = false,
   appearance = "dark",
   colors,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
   loading?: boolean;
   appearance?: "light" | "dark";
   colors?: Partial<SnapNativeColors>;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   return (
     <SnapThemeProvider appearance={appearance} colors={colors}>
-      <SnapViewInner snap={snap} handlers={handlers} loading={loading} />
+      <SnapInputProvider onInput={onInput}>
+        <SnapViewInner snap={snap} handlers={handlers} loading={loading} />
+      </SnapInputProvider>
     </SnapThemeProvider>
   );
 }

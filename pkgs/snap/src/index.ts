@@ -8,6 +8,33 @@ export {
   MEDIA_TYPE,
   EFFECT_VALUES,
   POST_GRID_TAP_KEY,
+  CANVAS_SPRITE_MAX_PALETTE,
+  CANVAS_SPRITE_PALETTE_NIBBLE_MAX,
+  SNAP_REMOTE_IMAGE_MAX_BYTES,
+  SNAP_EXECUTION_MODES,
+  SNAP_CAPABILITY_VALUES,
+  COMPUTE_MAX_BYTECODE_SIZE,
+  COMPUTE_MAX_CONST_POOL_SIZE,
+  COMPUTE_DEFAULT_GAS_LIMIT,
+  COMPUTE_MAX_GAS_LIMIT,
+  COMPUTE_DEFAULT_TICK_RATE,
+  COMPUTE_MAX_TICK_RATE,
+  COMPUTE_DEFAULT_TICK_GAS_LIMIT,
+  COMPUTE_MAX_TICK_GAS_LIMIT,
+  COMPUTE_DEFAULT_SESSION_GAS_LIMIT,
+  COMPUTE_MAX_SESSION_GAS_LIMIT,
+  COMPUTE_DEFAULT_CHECKPOINT_INTERVAL,
+  COMPUTE_MAX_CHECKPOINT_INTERVAL,
+  COMPUTE_MIN_CHECKPOINT_INTERVAL,
+  COMPUTE_DEFAULT_HEAP_SIZE,
+  COMPUTE_MAX_HEAP_SIZE,
+  COMPUTE_DEFAULT_ENTRYPOINT,
+  COMPUTE_MAX_INPUTS,
+  COMPUTE_INPUT_NAME_MAX_CHARS,
+  COMPUTE_INPUT_LABEL_MAX_CHARS,
+  SNAP_INPUT_KINDS,
+  type SnapInputKind,
+  type SnapExecutionMode,
 } from "./constants";
 export {
   DEFAULT_THEME_ACCENT,
@@ -26,6 +53,7 @@ export {
   payloadSchema,
   type SnapAction,
   type SnapCompute,
+  type SnapComputeInput,
   type SnapContext,
   type SnapResponse,
   type SnapHandlerResult,
@@ -35,3 +63,9 @@ export {
   type SnapPayload,
 } from "./schemas";
 export { validateSnapResponse, type ValidationResult } from "./validator";
+export {
+  indexedSpriteToPngDataUri,
+  resolveSprites,
+  type ResolvedSprite,
+} from "./sprite-png";
+export { snapPageStructureKey } from "./page-structure-key";

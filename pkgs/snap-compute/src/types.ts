@@ -6,7 +6,16 @@ export type SnapValue =
   | { type: "string"; value: string }
   | { type: "bytes"; value: Uint8Array }
   | { type: "array"; value: SnapValue[] }
-  | { type: "map"; value: Map<string, SnapValue> };
+  | { type: "map"; value: Map<string, SnapValue> }
+  // An opaque VM-relative reference into the typed heap (§3.2): an allocation
+  // handle plus a byte offset within it. Not a native pointer — it carries no
+  // host address and is meaningless outside its session.
+  //
+  // The offset exists so `heap_offset` can derive a reference to an element of
+  // an array at a runtime index. A derived reference is a value, not a new
+  // allocation, so deriving one costs nothing and cannot exhaust the live
+  // allocation budget.
+  | { type: "heap_ref"; value: number; offset: number };
 
 export const snapNull = (): SnapValue => ({ type: "null" });
 export const snapBool = (v: boolean): SnapValue => ({ type: "bool", value: v });
@@ -33,6 +42,11 @@ export const snapMap = (
   type: "map",
   value: new Map(entries),
 });
+export const snapHeapRef = (handle: number, offset = 0): SnapValue => ({
+  type: "heap_ref",
+  value: handle,
+  offset,
+});
 
 export function isTruthy(v: SnapValue): boolean {
   switch (v.type) {
@@ -52,6 +66,9 @@ export function isTruthy(v: SnapValue): boolean {
       return v.value.length > 0;
     case "map":
       return v.value.size > 0;
+    case "heap_ref":
+      // Handles start at 1, so every live reference is truthy.
+      return v.value !== 0;
   }
 }
 
@@ -91,6 +108,13 @@ export function snapValuesEqual(a: SnapValue, b: SnapValue): boolean {
       }
       return true;
     }
+    case "heap_ref": {
+      // Identity, not contents: two allocations holding the same bytes are
+      // still distinct, and two references into the same allocation at
+      // different offsets point at different things.
+      const bb = b as typeof a;
+      return a.value === bb.value && a.offset === bb.offset;
+    }
   }
 }
 
@@ -115,6 +139,12 @@ export function snapValueToJSON(v: SnapValue): unknown {
       for (const [k, val] of v.value) obj[k] = snapValueToJSON(val);
       return obj;
     }
+    case "heap_ref":
+      // A reference has no meaning outside its session, so serializing one into
+      // protocol state is a bug. Callers that persist values reject this type
+      // before reaching here; rendering it as a tagged object keeps debug
+      // output honest rather than silently emitting a bare integer.
+      return { $heap_ref: v.value, $offset: v.offset };
   }
 }
 
@@ -174,20 +204,123 @@ export interface SnapCapabilityApproval {
   signature: Uint8Array;
 }
 
+/**
+ * A verified execution submitted to the network (§6.6, §7).
+ *
+ * One message covers both execution modes. §6.6 makes them mutually exclusive:
+ * "A bundle is continuous if and only if `session_id` is set. A continuous
+ * bundle MUST leave `action`, `inputs`, and `button_index` unset; a finite
+ * bundle MUST leave fields 14–23 unset. Mixed bundles are rejected."
+ *
+ * That invariant is enforced by `assertBundleShape` rather than by the type
+ * system, because it has to hold for bundles arriving over the wire too.
+ */
 export interface SnapExecutionBundle {
+  // Identity (fields 1–5)
   snapCastHash: Uint8Array;
   fid: bigint;
   timestamp: number;
   nonce: Uint8Array;
   approval: SnapCapabilityApproval;
-  action: "get" | "post";
-  inputs: Map<string, Uint8Array>;
-  buttonIndex: number;
+
+  // Finite execution replay context (fields 6–8)
+  action?: "get" | "post";
+  inputs?: Map<string, Uint8Array>;
+  buttonIndex?: number;
+
+  // VM outputs (fields 9–11)
   userStateWrites: SnapStateWrite[];
   sharedStateWrites: SnapStateWrite[];
   embeddedMessages: Uint8Array[];
+
+  // Authenticity (fields 12–13)
   signer: Uint8Array;
   signature: Uint8Array;
+
+  // Continuous execution (fields 14–23); unset for finite bundles
+  sessionId?: Uint8Array;
+  tickStart?: number;
+  tickEnd?: number;
+  tickRate?: number;
+  baseBlock?: bigint;
+  baseStateRoot?: Uint8Array;
+  initialSessionRoot?: Uint8Array;
+  finalSessionRoot?: Uint8Array;
+  inputEvents?: SnapInputEventProto[];
+  bytecodeHash?: Uint8Array;
+}
+
+/** Wire form of an input event (§6.4, §7). */
+export interface SnapInputEventProto {
+  tick: number;
+  type: string;
+  value: Uint8Array;
+}
+
+/** Node-side record of the last accepted checkpoint per session (§6.5). */
+export interface SnapSessionRecord {
+  tickEnd: number;
+  finalSessionRoot: Uint8Array;
+  timestamp: number;
+  /** Pinned for the session's lifetime; a session may not change it mid-chain. */
+  bytecodeHash: Uint8Array;
+  tickRate: number;
+}
+
+/** True if the bundle carries a continuous checkpoint rather than a finite execution. */
+export function isContinuousBundle(bundle: SnapExecutionBundle): boolean {
+  return bundle.sessionId !== undefined;
+}
+
+const CONTINUOUS_FIELDS = [
+  "sessionId",
+  "tickStart",
+  "tickEnd",
+  "tickRate",
+  "baseBlock",
+  "baseStateRoot",
+  "initialSessionRoot",
+  "finalSessionRoot",
+  "inputEvents",
+  "bytecodeHash",
+] as const;
+
+const FINITE_FIELDS = ["action", "inputs", "buttonIndex"] as const;
+
+/**
+ * Enforce the finite/continuous mutual exclusion (§6.6).
+ *
+ * A mixed bundle is rejected rather than interpreted. Accepting one would mean
+ * guessing which replay path the submitter intended, and the two verify against
+ * different rules — a finite bundle re-executes a single entrypoint call, a
+ * continuous one replays a tick range against a pinned base snapshot.
+ */
+export function assertBundleShape(bundle: SnapExecutionBundle): void {
+  const continuous = isContinuousBundle(bundle);
+
+  if (continuous) {
+    for (const field of FINITE_FIELDS) {
+      if (bundle[field] !== undefined) {
+        throw new Error(`Continuous bundle must not set "${field}"`);
+      }
+    }
+    for (const field of CONTINUOUS_FIELDS) {
+      if (bundle[field] === undefined) {
+        throw new Error(`Continuous bundle is missing "${field}"`);
+      }
+    }
+  } else {
+    for (const field of CONTINUOUS_FIELDS) {
+      if (bundle[field] !== undefined) {
+        throw new Error(
+          `Finite bundle must not set "${field}" (only continuous bundles carry it)`,
+        );
+      }
+    }
+    if (bundle.action === undefined) {
+      throw new Error('Finite bundle is missing "action"');
+    }
+  }
 }
 
 export interface EmittedMessage {

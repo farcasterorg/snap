@@ -19,6 +19,11 @@ export enum TokenType {
   In,
   While,
   Return,
+  Session,
+  Struct,
+  Heap,
+  Free,
+  Yield,
 
   // Operators
   Plus,
@@ -62,6 +67,12 @@ export enum TokenType {
   TypeBool,
   TypeMap,
   TypeArray,
+  /**
+   * Typed-heap storage widths (§3.2). These exist only in the heap: a load
+   * widens to i64 or f64 and a store narrows back, so they never name an
+   * operand-stack type.
+   */
+  TypeStorage,
 
   EOF,
 }
@@ -85,6 +96,11 @@ const KEYWORDS: Record<string, TokenType> = {
   in: TokenType.In,
   while: TokenType.While,
   return: TokenType.Return,
+  session: TokenType.Session,
+  struct: TokenType.Struct,
+  heap: TokenType.Heap,
+  free: TokenType.Free,
+  yield: TokenType.Yield,
   true: TokenType.True,
   false: TokenType.False,
   null: TokenType.Null,
@@ -94,6 +110,15 @@ const KEYWORDS: Record<string, TokenType> = {
   bool: TokenType.TypeBool,
   map: TokenType.TypeMap,
   array: TokenType.TypeArray,
+  i8: TokenType.TypeStorage,
+  i16: TokenType.TypeStorage,
+  i32: TokenType.TypeStorage,
+  u8: TokenType.TypeStorage,
+  u16: TokenType.TypeStorage,
+  u32: TokenType.TypeStorage,
+  u64: TokenType.TypeStorage,
+  f32: TokenType.TypeStorage,
+  blob: TokenType.TypeStorage,
 };
 
 export function lex(source: string): Token[] {

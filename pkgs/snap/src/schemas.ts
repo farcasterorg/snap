@@ -1,6 +1,30 @@
 import { z } from "zod";
 import type { Spec } from "@json-render/core";
-import { EFFECT_VALUES, SPEC_VERSION, SPEC_VERSION_COMPUTE } from "./constants";
+import {
+  COMPUTE_DEFAULT_CHECKPOINT_INTERVAL,
+  COMPUTE_DEFAULT_ENTRYPOINT,
+  COMPUTE_DEFAULT_GAS_LIMIT,
+  COMPUTE_DEFAULT_HEAP_SIZE,
+  COMPUTE_DEFAULT_SESSION_GAS_LIMIT,
+  COMPUTE_DEFAULT_TICK_GAS_LIMIT,
+  COMPUTE_DEFAULT_TICK_RATE,
+  COMPUTE_MAX_CHECKPOINT_INTERVAL,
+  COMPUTE_MIN_CHECKPOINT_INTERVAL,
+  COMPUTE_MAX_GAS_LIMIT,
+  COMPUTE_MAX_HEAP_SIZE,
+  COMPUTE_MAX_SESSION_GAS_LIMIT,
+  COMPUTE_MAX_TICK_GAS_LIMIT,
+  COMPUTE_MAX_TICK_RATE,
+  COMPUTE_MAX_INPUTS,
+  COMPUTE_INPUT_NAME_MAX_CHARS,
+  COMPUTE_INPUT_LABEL_MAX_CHARS,
+  SNAP_INPUT_KINDS,
+  EFFECT_VALUES,
+  SNAP_CAPABILITY_VALUES,
+  SNAP_EXECUTION_MODES,
+  SPEC_VERSION,
+  SPEC_VERSION_COMPUTE,
+} from "./constants";
 import { DEFAULT_THEME_ACCENT, PALETTE_COLOR_VALUES } from "./colors";
 
 // ─── Theme ─────────────────────────────────────────────
@@ -21,18 +45,142 @@ const themeSchema = z
 
 // ─── Compute ──────────────────────────────────────────
 
-export const snapComputeSchema = z
+/**
+ * Fields that only mean something under `execution_mode: "continuous"`.
+ * The bytecode header pins `tick_rate` to 0 in finite mode (§3.4), so a finite
+ * envelope carrying one of these can never agree with its own bytecode.
+ */
+const CONTINUOUS_ONLY_FIELDS = [
+  "tick_rate",
+  "tick_gas_limit",
+  "session_gas_limit",
+  "checkpoint_interval",
+] as const;
+
+/**
+ * One declared input.
+ *
+ * `kind` is load-bearing rather than cosmetic: §6.4 encodes a button as a
+ * single byte and an axis as a quantized i16 in units of 1/32768, so a client
+ * needs it both to build the right control and to encode the value correctly.
+ */
+const computeInputSchema = z
   .object({
-    bytecode: z.string(),
-    entrypoint: z.string().default("main"),
-    gas_limit: z.number().int().positive().max(2000000).default(500000),
-    capabilities: z
-      .array(z.enum(["shared_state", "user_state", "cast", "react", "link", "user_data"]))
-      .optional(),
-    exports: z.array(z.string()).optional(),
-    state_schema: z.record(z.string(), z.string()).optional(),
+    /** Canonical name, matching `SnapInputEvent.type`. */
+    name: z.string().min(1).max(COMPUTE_INPUT_NAME_MAX_CHARS),
+    kind: z.enum(SNAP_INPUT_KINDS),
+    /** Display label; the name is used when absent. */
+    label: z.string().max(COMPUTE_INPUT_LABEL_MAX_CHARS).optional(),
   })
   .strict();
+
+export type SnapComputeInput = z.infer<typeof computeInputSchema>;
+
+const computeEnvelopeSchema = z
+  .object({
+    bytecode: z.string(),
+    // Mode-dependent default ("main" finite / "tick" continuous), applied below.
+    entrypoint: z.string().optional(),
+    execution_mode: z.enum(SNAP_EXECUTION_MODES).default("finite"),
+    gas_limit: z
+      .number()
+      .int()
+      .positive()
+      .max(COMPUTE_MAX_GAS_LIMIT)
+      .default(COMPUTE_DEFAULT_GAS_LIMIT),
+    capabilities: z.array(z.enum(SNAP_CAPABILITY_VALUES)).optional(),
+    exports: z.array(z.string()).optional(),
+    state_schema: z.record(z.string(), z.string()).optional(),
+
+    /**
+     * Inputs the snap listens for, so a client can render controls.
+     *
+     * Optional: a snap driven entirely by simulation needs none, and omitting
+     * it means the client offers no controls rather than guessing at some.
+     */
+    inputs: z
+      .array(computeInputSchema)
+      .max(COMPUTE_MAX_INPUTS)
+      .optional(),
+
+    // A finite snap may request a typed heap; continuous snaps default to one.
+    heap_size: z.number().int().nonnegative().max(COMPUTE_MAX_HEAP_SIZE).optional(),
+
+    // Continuous only.
+    tick_rate: z.number().int().positive().max(COMPUTE_MAX_TICK_RATE).optional(),
+    tick_gas_limit: z
+      .number()
+      .int()
+      .positive()
+      .max(COMPUTE_MAX_TICK_GAS_LIMIT)
+      .optional(),
+    session_gas_limit: z
+      .number()
+      .int()
+      .positive()
+      .max(COMPUTE_MAX_SESSION_GAS_LIMIT)
+      .optional(),
+    checkpoint_interval: z
+      .number()
+      .int()
+      .min(COMPUTE_MIN_CHECKPOINT_INTERVAL)
+      .max(COMPUTE_MAX_CHECKPOINT_INTERVAL)
+      .optional(),
+  })
+  .strict();
+
+export const snapComputeSchema = computeEnvelopeSchema
+  .superRefine((env, ctx) => {
+    // Duplicate names would make an event ambiguous: two controls would emit
+    // the same `type` and the snap could not tell them apart.
+    const seen = new Set<string>();
+    for (const [index, input] of (env.inputs ?? []).entries()) {
+      if (seen.has(input.name)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["inputs", index, "name"],
+          message: `Duplicate input name "${input.name}"`,
+        });
+      }
+      seen.add(input.name);
+    }
+
+    if (env.execution_mode !== "finite") return;
+    for (const field of CONTINUOUS_ONLY_FIELDS) {
+      if (env[field] !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: `${field} is only valid when execution_mode is "continuous"`,
+        });
+      }
+    }
+  })
+  // Resolve mode-dependent defaults so hosts read concrete numbers rather than
+  // re-deriving them (and disagreeing about them) at each call site.
+  .transform((env) => ({
+    ...env,
+    entrypoint: env.entrypoint ?? COMPUTE_DEFAULT_ENTRYPOINT[env.execution_mode],
+    heap_size:
+      env.heap_size ??
+      (env.execution_mode === "continuous" ? COMPUTE_DEFAULT_HEAP_SIZE : 0),
+    tick_rate:
+      env.execution_mode === "continuous"
+        ? (env.tick_rate ?? COMPUTE_DEFAULT_TICK_RATE)
+        : 0,
+    tick_gas_limit:
+      env.execution_mode === "continuous"
+        ? (env.tick_gas_limit ?? COMPUTE_DEFAULT_TICK_GAS_LIMIT)
+        : undefined,
+    session_gas_limit:
+      env.execution_mode === "continuous"
+        ? (env.session_gas_limit ?? COMPUTE_DEFAULT_SESSION_GAS_LIMIT)
+        : undefined,
+    checkpoint_interval:
+      env.execution_mode === "continuous"
+        ? (env.checkpoint_interval ?? COMPUTE_DEFAULT_CHECKPOINT_INTERVAL)
+        : undefined,
+  }));
 
 export type SnapCompute = z.infer<typeof snapComputeSchema>;
 

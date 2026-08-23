@@ -16,6 +16,7 @@ import { SnapText } from "./components/snap-text";
 import { SnapToggleGroup } from "./components/snap-toggle-group";
 import { SnapBarChart } from "./components/snap-bar-chart";
 import { SnapCellGrid } from "./components/snap-cell-grid";
+import { SnapCanvas } from "./components/snap-canvas";
 
 /**
  * Maps snap json-render catalog types to React Native primitives.
@@ -38,4 +39,5 @@ export const SnapCatalogView = createRenderer(snapJsonRenderCatalog, {
   toggle_group: SnapToggleGroup,
   bar_chart: SnapBarChart,
   cell_grid: SnapCellGrid,
+  canvas: SnapCanvas,
 });

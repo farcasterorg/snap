@@ -22,10 +22,28 @@ import {
 import { EmulatorForm } from "./components/emulator-form";
 import { ExchangeLog } from "./components/exchange-log";
 import { SpecViewer } from "./components/spec-viewer";
+import {
+  isContinuousCompute,
+  useContinuousSession,
+} from "./lib/useContinuousSession";
+import { ContinuousSessionPanel } from "./components/continuous-session";
 
 /** Check if a snap has an embedded compute program. */
 function isComputeSnap(snap: SnapPage | null): boolean {
   return snap != null && snap.compute != null && typeof snap.compute.bytecode === "string";
+}
+
+/**
+ * Compute snaps the finite path may execute.
+ *
+ * A continuous snap's entrypoint is `tick(tick, dt, inputs)`, which the finite
+ * path would call as `("get", {}, 0)` — the wrong arity *and* the wrong types,
+ * failing somewhere inside the program rather than at the call. Continuous
+ * snaps run only through the session harness, and render their static fallback
+ * until a session starts.
+ */
+function isFiniteComputeSnap(snap: SnapPage | null): boolean {
+  return isComputeSnap(snap) && !isContinuousCompute(snap?.compute);
 }
 
 export default function EmulatorPage() {
@@ -43,9 +61,21 @@ export default function EmulatorPage() {
   const sharedStateRef = useRef<Record<string, Record<string, unknown>>>({});
   // Capability approval tracking (keyed by snap URL)
   const [approvedCapabilities, setApprovedCapabilities] = useState<Record<string, string[]>>({});
+
+  // Continuous snaps run as a persistent VM session rather than once per
+  // interaction (§6.2). The harness owns pacing and checkpoints; this hook
+  // supplies the animation frame and the local state store.
+  const continuousStore = useRef<Record<string, unknown>>({});
+  const continuous = useContinuousSession(
+    isContinuousCompute(snap?.compute) ? snap!.compute! : null,
+    Number.parseInt(fidInput.trim(), 10) || 0,
+    currentSourceUrl,
+    continuousStore.current,
+  );
   const [expandedLogIds, setExpandedLogIds] = useState<Set<string>>(
     () => new Set(),
   );
+
 
   useEffect(() => {
     const p = readEmulatorFormFromStorage();
@@ -228,17 +258,13 @@ export default function EmulatorPage() {
       setActiveUrl(trimmed);
 
       // If this is a compute snap, run the VM for the initial "get" render
-      if (isComputeSnap(load.snap)) {
+      if (isFiniteComputeSnap(load.snap)) {
         try {
-          const { SnapVM, decodeBytecode, SYSCALL } =
+          const { SnapVM, loadComputeModule, SYSCALL } =
             await import("@farcaster/snap-compute");
 
-          const bytecodeStr = load.snap.compute!.bytecode;
-          const binaryStr = atob(bytecodeStr.replace(/-/g, "+").replace(/_/g, "/"));
-          const bytes = new Uint8Array(binaryStr.length);
-          for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-
-          const mod = decodeBytecode(bytes);
+          // Rejects bytecode whose header disagrees with the envelope (§3.4).
+          const { module: mod } = loadComputeModule(load.snap.compute!);
           const fidParsed = Number.parseInt(fidInput.trim(), 10) || 0;
           const snapUrl = parsedUrl.toString();
 
@@ -434,15 +460,11 @@ export default function EmulatorPage() {
     });
 
     try {
-      const { SnapVM, decodeBytecode, SYSCALL } =
+      const { SnapVM, loadComputeModule, SYSCALL } =
         await import("@farcaster/snap-compute");
 
-      const bytecodeStr = snap.compute.bytecode;
-      const binaryStr = atob(bytecodeStr.replace(/-/g, "+").replace(/_/g, "/"));
-      const bytes = new Uint8Array(binaryStr.length);
-      for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-
-      const mod = decodeBytecode(bytes);
+      // Rejects bytecode whose header disagrees with the envelope (§3.4).
+      const { module: mod } = loadComputeModule(snap.compute);
 
       const vm = new SnapVM(mod, {
         gasLimit: snap.compute.gas_limit ?? 500000,
@@ -564,7 +586,7 @@ export default function EmulatorPage() {
     inputs: Record<string, unknown>,
   ) => {
     // If this is a compute snap, run the VM locally instead of POSTing
-    if (isComputeSnap(snap)) {
+    if (isFiniteComputeSnap(snap)) {
       console.log("[SnapCompute] handlePostButton → compute submit", { inputs, snapCompute: !!snap?.compute });
       await handleComputeSubmit(inputs);
       return;
@@ -705,10 +727,11 @@ export default function EmulatorPage() {
             overflow: "hidden",
           }}
         >
-          {/* Snap preview — scrolls internally if too tall, takes at most 60% */}
+          {/* Snap preview — takes the room it can and scrolls internally. */}
           <div
             style={{
-              maxHeight: "60%",
+              flex: 1,
+              minHeight: 0,
               overflowY: "auto",
               padding: 20,
               background: "var(--emu-preview-bg)",
@@ -739,7 +762,7 @@ export default function EmulatorPage() {
                   minWidth: 0,
                 }}
               >
-                {isComputeSnap(snap) && (
+                {isFiniteComputeSnap(snap) && (
                   <div
                     style={{
                       padding: "6px 12px",
@@ -754,8 +777,40 @@ export default function EmulatorPage() {
                     Snap Compute enabled — interactions execute locally via SnapVM
                   </div>
                 )}
+                {isContinuousCompute(snap?.compute) && !continuous.sceneSpec?.root && (
+                  <div
+                    style={{
+                      padding: "6px 12px",
+                      background: "rgba(45, 212, 191, 0.12)",
+                      border: "1px solid rgba(45, 212, 191, 0.3)",
+                      borderRadius: 6,
+                      fontSize: 12,
+                      color: "#5eead4",
+                      fontFamily: "monospace",
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Session not started. Below is the snap&apos;s static fallback
+                    &mdash; what a client <em>without</em> continuous execution
+                    would show (§8.5). Press Start to run the real thing.
+                  </div>
+                )}
+                {/* A live session renders its retained scene; `snap.ui` is the
+                    static fallback for clients that cannot run the session at
+                    all (§8.5). */}
                 <SnapRenderer
-                  snap={snap}
+                  snap={
+                    continuous.sceneSpec?.root
+                      ? ({ ...snap, ui: continuous.sceneSpec } as typeof snap)
+                      : snap
+                  }
+                  onInput={(signal) => {
+                    if (signal.kind === "button") {
+                      continuous.setButton(signal.name, signal.pressed);
+                    } else {
+                      continuous.moveAxis(signal.name, signal.value);
+                    }
+                  }}
                   handlers={{
                     submit: handlePostButton,
                     open_url: (target) => {
@@ -805,10 +860,33 @@ export default function EmulatorPage() {
             )}
           </div>
 
+          {/* Session controls — pinned, so driving a running snap never means
+              scrolling the thing you are watching out of view. */}
+          {isContinuousCompute(snap?.compute) && (
+            <div
+              style={{
+                flexShrink: 0,
+                padding: "10px 20px",
+                borderTop: "1px solid var(--border)",
+                background: "var(--bg-surface)",
+              }}
+            >
+              <ContinuousSessionPanel
+                session={continuous}
+                tickRate={snap?.compute?.tick_rate ?? 60}
+                checkpointInterval={snap?.compute?.checkpoint_interval ?? 300}
+                inputs={snap?.compute?.inputs}
+              />
+            </div>
+          )}
+
           {/* Log — scrolls independently */}
           <div
             style={{
-              flex: 1,
+              // A running session is the thing worth looking at, so the log
+              // gives up its share of the column while one is live.
+              flex: isContinuousCompute(snap?.compute) ? 0 : 1,
+              maxHeight: isContinuousCompute(snap?.compute) ? 140 : undefined,
               minHeight: 0,
               overflowY: "auto",
               borderTop: "1px solid var(--border)",

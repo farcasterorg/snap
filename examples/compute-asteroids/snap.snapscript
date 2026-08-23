@@ -1,0 +1,604 @@
+// Asteroids — a playable wireframe game running at 60 Hz on the client.
+//
+// This is the example that exercises the whole continuous path at once: entity
+// pools in the typed heap, the standard library for rotation, `session.seed`
+// for deterministic spawns, on-canvas controls for input, and `session.commit`
+// at the points that are genuinely boundaries — a wave cleared, a game lost.
+//
+// Everything is drawn from `polygon` ops. A rock is one op and one rotation,
+// not ten line ops and twenty rotations, which is what keeps a field of
+// tumbling sprites inside a tick's gas budget.
+
+struct Rock {
+  f32 x
+  f32 y
+  f32 vx
+  f32 vy
+  f32 angle
+  f32 spin
+  f32 radius
+  i32 seed
+  i32 tier
+  i32 alive
+}
+
+struct Bullet {
+  f32 x
+  f32 y
+  f32 vx
+  f32 vy
+  f32 life
+  i32 alive
+}
+
+session var rocks: array<Rock> = heap Rock[14]
+session var bullets: array<Bullet> = heap Bullet[10]
+
+session var ship_x = 160.0
+session var ship_y = 120.0
+session var ship_vx = 0.0
+session var ship_vy = 0.0
+session var ship_angle = 0.0
+session var invuln = 0.0
+session var cooldown = 0.0
+
+// Input state. A control reports only when it changes — a stick held still
+// sends nothing — so the last reported position has to survive to the next tick.
+session var steer_x = 0.0
+session var steer_y = 0.0
+session var firing = 0
+session var warping = 0
+session var warp_armed = 1
+
+session var score = 0
+session var best = 0
+session var lives = 3
+session var wave = 0
+session var over = 0.0
+
+// The canvas's logical coordinate space. Simulation units are canvas units, so
+// nothing is rescaled to draw — the surface scales to the device.
+fn W() -> f64 { 320.0 }
+fn H() -> f64 { 240.0 }
+
+fn ROCK_CAP() -> i64 { 14 }
+fn BULLET_CAP() -> i64 { 10 }
+fn VERTS() -> i64 { 8 }
+
+// cos and sin of TAU/8. A rock's outline steps around by this fixed rotation
+// rather than calling sin and cos at every vertex, so one rock costs two
+// transcendental calls instead of sixteen.
+fn STEP_C() -> f64 { 0.7071067811865476 }
+fn STEP_S() -> f64 { 0.7071067811865476 }
+
+fn TURN_RATE() -> f64 { 3.6 }
+fn THRUST() -> f64 { 165.0 }
+fn DRAG() -> f64 { 0.55 }
+fn MAX_SPEED() -> f64 { 200.0 }
+fn BULLET_SPEED() -> f64 { 260.0 }
+fn BULLET_LIFE() -> f64 { 1.05 }
+fn FIRE_DELAY() -> f64 { 0.17 }
+fn SPAWN_GRACE() -> f64 { 2.0 }
+
+// ─── Input ─────────────────────────────────────────────
+
+// Decode a §6.4 axis event: a little-endian i16 in units of 1/32768.
+//
+// The wire form is quantized rather than a float so two devices sampling the
+// same physical stick position produce identical bytes, which is what makes the
+// input trace hashable.
+fn axis(v: bytes) -> f64 {
+  var raw = v[0] + v[1] * 256
+  if raw >= 32768 {
+    raw = raw - 65536
+  }
+  return to_f64(raw) / 32768.0
+}
+
+// ─── World helpers ─────────────────────────────────────
+
+fn wrap_x(v: f64) -> f64 {
+  if v < 0.0 { return v + W() }
+  if v >= W() { return v - W() }
+  return v
+}
+
+fn wrap_y(v: f64) -> f64 {
+  if v < 0.0 { return v + H() }
+  if v >= H() { return v - H() }
+  return v
+}
+
+// Shortest separation on a torus: an object at x=2 and one at x=318 are 4
+// apart, not 316. Without this a rock at the seam would be uncollidable.
+fn delta_x(a: f64, b: f64) -> f64 {
+  var d = a - b
+  if d > W() / 2.0 { d = d - W() }
+  if d < -W() / 2.0 { d = d + W() }
+  return d
+}
+
+fn delta_y(a: f64, b: f64) -> f64 {
+  var d = a - b
+  if d > H() / 2.0 { d = d - H() }
+  if d < -H() / 2.0 { d = d + H() }
+  return d
+}
+
+fn tier_radius(tier: i64) -> f64 {
+  if tier == 2 { return 15.0 }
+  if tier == 1 { return 9.0 }
+  return 5.0
+}
+
+fn tier_score(tier: i64) -> i64 {
+  if tier == 2 { return 20 }
+  if tier == 1 { return 50 }
+  return 100
+}
+
+// Per-vertex radius jitter, from a cheap integer hash of the rock's seed.
+//
+// Two's-complement wrapping is defined, so this gives every implementation the
+// same silhouette for the same rock without storing eight radii per entity.
+fn jitter(seed: i64, v: i64) -> f64 {
+  var h = seed * 1103515245 + v * 12345 + 6789
+  h = h % 251
+  if h < 0 { h = h + 251 }
+  return 0.66 + to_f64(h) / 251.0 * 0.56
+}
+
+// ─── Entity pools ──────────────────────────────────────
+
+fn free_rock() -> i64 {
+  var i = 0
+  while i < ROCK_CAP() {
+    if rocks[i].alive == 0 { return i }
+    i = i + 1
+  }
+  return -1
+}
+
+fn free_bullet() -> i64 {
+  var i = 0
+  while i < BULLET_CAP() {
+    if bullets[i].alive == 0 { return i }
+    i = i + 1
+  }
+  return -1
+}
+
+fn spawn_rock(x: f64, y: f64, vx: f64, vy: f64, tier: i64, seed: i64, spin: f64) {
+  let slot = free_rock()
+  if slot < 0 { return null }
+  rocks[slot].x = x
+  rocks[slot].y = y
+  rocks[slot].vx = vx
+  rocks[slot].vy = vy
+  rocks[slot].angle = 0.0
+  rocks[slot].spin = spin
+  rocks[slot].radius = tier_radius(tier)
+  rocks[slot].seed = seed
+  rocks[slot].tier = tier
+  rocks[slot].alive = 1
+  return null
+}
+
+fn live_rocks() -> i64 {
+  var n = 0
+  var i = 0
+  while i < ROCK_CAP() {
+    if rocks[i].alive == 1 { n = n + 1 }
+    i = i + 1
+  }
+  return n
+}
+
+// A wave spawns on a ring around the ship, so nothing materializes on top of it.
+fn start_wave() {
+  wave = wave + 1
+  let seed = @session_seed("wave")
+  let count = 2 + wave
+  var k = 0
+  while k < count {
+    let a = seed[(k * 3) % 32]
+    let b = seed[(k * 3 + 1) % 32]
+    let c = seed[(k * 3 + 2) % 32]
+
+    let bearing = to_f64(a) / 255.0 * TAU()
+    let dist = 80.0 + to_f64(b) / 255.0 * 50.0
+    let heading = to_f64(c) / 255.0 * TAU()
+    let speed = 12.0 + to_f64(b) / 255.0 * 24.0
+
+    spawn_rock(
+      wrap_x(ship_x + cos(bearing) * dist),
+      wrap_y(ship_y + sin(bearing) * dist),
+      cos(heading) * speed,
+      sin(heading) * speed,
+      2,
+      a * 31 + b * 7 + k,
+      (to_f64(c) / 255.0 - 0.5) * 2.4
+    )
+    k = k + 1
+  }
+}
+
+// A destroyed rock becomes two smaller ones travelling apart, until there is
+// nothing smaller to become.
+fn split_rock(i: i64) {
+  let tier = rocks[i].tier
+  rocks[i].alive = 0
+  score = score + tier_score(tier)
+  if tier == 0 { return null }
+
+  let seed = @session_seed("split")
+  let a = seed[(i * 2) % 32]
+  let x = rocks[i].x
+  let y = rocks[i].y
+  let base = atan2(rocks[i].vy, rocks[i].vx)
+  let speed = 22.0 + to_f64(a) / 255.0 * 26.0
+  let spread = 0.6 + to_f64(a) / 255.0 * 0.5
+
+  spawn_rock(x, y, cos(base + spread) * speed, sin(base + spread) * speed,
+             tier - 1, rocks[i].seed * 3 + 11, rocks[i].spin * 1.6)
+  spawn_rock(x, y, cos(base - spread) * speed, sin(base - spread) * speed,
+             tier - 1, rocks[i].seed * 5 + 23, -rocks[i].spin * 1.4)
+  return null
+}
+
+fn fire() {
+  let slot = free_bullet()
+  if slot < 0 { return null }
+  let c = cos(ship_angle)
+  let s = sin(ship_angle)
+  bullets[slot].x = wrap_x(ship_x + c * 11.0)
+  bullets[slot].y = wrap_y(ship_y + s * 11.0)
+  // Inherit the ship's momentum, so flying forward into your own fire is not
+  // possible and shooting while drifting backwards still works.
+  bullets[slot].vx = ship_vx + c * BULLET_SPEED()
+  bullets[slot].vy = ship_vy + s * BULLET_SPEED()
+  bullets[slot].life = BULLET_LIFE()
+  bullets[slot].alive = 1
+  cooldown = FIRE_DELAY()
+  return null
+}
+
+fn respawn_ship() {
+  ship_x = W() / 2.0
+  ship_y = H() / 2.0
+  ship_vx = 0.0
+  ship_vy = 0.0
+  ship_angle = -PI() / 2.0
+  invuln = SPAWN_GRACE()
+  return null
+}
+
+fn reset_game() {
+  var i = 0
+  while i < ROCK_CAP() {
+    rocks[i].alive = 0
+    i = i + 1
+  }
+  var j = 0
+  while j < BULLET_CAP() {
+    bullets[j].alive = 0
+    j = j + 1
+  }
+  score = 0
+  lives = 3
+  wave = 0
+  over = 0.0
+  respawn_ship()
+  start_wave()
+  return null
+}
+
+// ─── Entry points ──────────────────────────────────────
+
+export fn init() {
+  best = @state_get("best") ?? 0
+  reset_game()
+
+  @ui_scene({
+    "root": "stage",
+    "elements": {
+      "stage": {
+        "type": "stack",
+        "props": { "direction": "vertical", "gap": "sm" },
+        "children": ["field", "readout"]
+      },
+      "field": {
+        "type": "canvas",
+        "props": {
+          "width": 320, "height": 240, "background": "gray", "ops": [],
+          // Superimposed on the field rather than laid out beneath it: the
+          // ship flies behind them, which is the whole point of drawing
+          // controls on the surface instead of under it.
+          "controls": [
+            { "control": "joystick", "name": "steer", "x": 42.0, "y": 196.0, "r": 32.0, "color": "teal" },
+            { "control": "button", "name": "fire", "x": 282.0, "y": 200.0, "r": 26.0, "label": "fire", "color": "amber" },
+            { "control": "button", "name": "warp", "x": 282.0, "y": 146.0, "r": 19.0, "label": "warp", "color": "purple" }
+          ]
+        }
+      },
+      "readout": { "type": "text", "props": { "content": "push the stick to steer and thrust" } }
+    }
+  })
+}
+
+export fn tick(tick: i64, dt: f64, inputs: array) {
+  // ─── Input ───────────────────────────────────────────
+  //
+  // A joystick reports two events because §6.4 encodes an axis as one scalar —
+  // a two-dimensional stick has to arrive as `steer_x` and `steer_y`.
+  var e = 0
+  while e < @array_len(inputs) {
+    let kind = inputs[e]["type"]
+    let raw = inputs[e]["value"]
+
+    if kind == "steer_x" {
+      steer_x = axis(raw)
+    } else if kind == "steer_y" {
+      steer_y = axis(raw)
+    } else if kind == "fire" {
+      // A button reports one byte on press and again on release, so the held
+      // state is whatever the last event said.
+      firing = raw[0]
+    } else if kind == "warp" {
+      warping = raw[0]
+    }
+    e = e + 1
+  }
+
+  // ─── Ship ────────────────────────────────────────────
+
+  ship_angle = ship_angle + steer_x * TURN_RATE() * dt
+
+  // Stick up is negative on the y axis, and only forward thrust exists — the
+  // ship has no reverse, which is what makes momentum matter.
+  var throttle = -steer_y
+  if throttle < 0.0 { throttle = 0.0 }
+
+  let heading_c = cos(ship_angle)
+  let heading_s = sin(ship_angle)
+
+  ship_vx = ship_vx + heading_c * THRUST() * throttle * dt
+  ship_vy = ship_vy + heading_s * THRUST() * throttle * dt
+
+  // Drag, so a released stick eventually brings the ship to rest instead of
+  // leaving it drifting forever.
+  let decay = 1.0 - DRAG() * dt
+  ship_vx = ship_vx * decay
+  ship_vy = ship_vy * decay
+
+  let speed = hypot(ship_vx, ship_vy)
+  if speed > MAX_SPEED() {
+    ship_vx = ship_vx / speed * MAX_SPEED()
+    ship_vy = ship_vy / speed * MAX_SPEED()
+  }
+
+  ship_x = wrap_x(ship_x + ship_vx * dt)
+  ship_y = wrap_y(ship_y + ship_vy * dt)
+
+  if invuln > 0.0 { invuln = invuln - dt }
+  if cooldown > 0.0 { cooldown = cooldown - dt }
+
+  if firing == 1 {
+    if cooldown <= 0.0 {
+      fire()
+    }
+  }
+
+  // Hyperspace fires once per press rather than every tick it is held, so
+  // leaning on the button is not a permanent teleport.
+  if warping == 1 {
+    if warp_armed == 1 {
+      let jump = @session_seed("warp")
+      ship_x = to_f64(jump[0]) / 255.0 * W()
+      ship_y = to_f64(jump[1]) / 255.0 * H()
+      ship_vx = 0.0
+      ship_vy = 0.0
+      invuln = 0.9
+      warp_armed = 0
+    }
+  } else {
+    warp_armed = 1
+  }
+
+  // ─── Bullets ─────────────────────────────────────────
+
+  var b = 0
+  while b < BULLET_CAP() {
+    if bullets[b].alive == 1 {
+      bullets[b].life = bullets[b].life - dt
+      if bullets[b].life <= 0.0 {
+        bullets[b].alive = 0
+      } else {
+        bullets[b].x = wrap_x(bullets[b].x + bullets[b].vx * dt)
+        bullets[b].y = wrap_y(bullets[b].y + bullets[b].vy * dt)
+      }
+    }
+    b = b + 1
+  }
+
+  // ─── Rocks, collisions, and drawing ──────────────────
+
+  var ops = []
+  var r = 0
+  while r < ROCK_CAP() {
+    if rocks[r].alive == 1 {
+      rocks[r].angle = rocks[r].angle + rocks[r].spin * dt
+      rocks[r].x = wrap_x(rocks[r].x + rocks[r].vx * dt)
+      rocks[r].y = wrap_y(rocks[r].y + rocks[r].vy * dt)
+
+      let rx = rocks[r].x
+      let ry = rocks[r].y
+      let rr = rocks[r].radius
+
+      // Bullet hits, checked before drawing so a destroyed rock does not
+      // appear for one frame after it dies.
+      var hit = 0
+      var bb = 0
+      while bb < BULLET_CAP() {
+        if hit == 0 {
+          if bullets[bb].alive == 1 {
+            let dx = delta_x(bullets[bb].x, rx)
+            let dy = delta_y(bullets[bb].y, ry)
+            if dx * dx + dy * dy < rr * rr {
+              bullets[bb].alive = 0
+              hit = 1
+            }
+          }
+        }
+        bb = bb + 1
+      }
+
+      if hit == 1 {
+        split_rock(r)
+      } else {
+        // Ship hit. The grace period after a spawn is what stops a rock
+        // sitting on the origin from taking every life in three ticks, and
+        // the `over` guard stops a wrecked ship from being hit again on every
+        // tick of the game-over pause — which would run lives far negative and
+        // commit a checkpoint each time.
+        if invuln <= 0.0 && over <= 0.0 {
+          let sdx = delta_x(ship_x, rx)
+          let sdy = delta_y(ship_y, ry)
+          let reach = rr + 7.0
+          if sdx * sdx + sdy * sdy < reach * reach {
+            lives = lives - 1
+            if lives <= 0 {
+              over = 2.2
+              if score > best {
+                best = score
+                @state_set("best", best)
+              }
+              // A game ending is a real boundary, which is exactly what
+              // §6.5's commit is for — unlike a tick, which is like every
+              // other tick.
+              @session_commit("game over")
+            } else {
+              respawn_ship()
+            }
+          }
+        }
+
+        // One polygon per rock. The outline steps around by a fixed rotation
+        // from the rock's current angle, so the whole silhouette costs one
+        // cos and one sin rather than one pair per vertex.
+        var cx = cos(rocks[r].angle)
+        var sy = sin(rocks[r].angle)
+        var pts = []
+        var v = 0
+        while v < VERTS() {
+          let radius = rr * jitter(rocks[r].seed, v)
+          pts = @array_push(pts, rx + cx * radius)
+          pts = @array_push(pts, ry + sy * radius)
+          let nc = cx * STEP_C() - sy * STEP_S()
+          sy = sy * STEP_C() + cx * STEP_S()
+          cx = nc
+          v = v + 1
+        }
+
+        var tint = "gray"
+        if rocks[r].tier == 1 { tint = "blue" }
+        if rocks[r].tier == 0 { tint = "teal" }
+        ops = @array_push(ops, { "op": "polygon", "points": pts, "color": tint })
+      }
+    }
+    r = r + 1
+  }
+
+  // Bullets, drawn after the rocks so a shot in flight reads clearly.
+  var b2 = 0
+  while b2 < BULLET_CAP() {
+    if bullets[b2].alive == 1 {
+      ops = @array_push(ops, {
+        "op": "circle", "x": bullets[b2].x, "y": bullets[b2].y,
+        "r": 1.8, "color": "amber"
+      })
+    }
+    b2 = b2 + 1
+  }
+
+  // The ship: a four-vertex hull rotated by its heading, plus an exhaust
+  // triangle while the stick is pushed forward.
+  if over <= 0.0 {
+    // Blink through the grace period so the player can see they are safe.
+    var visible = 1
+    if invuln > 0.0 {
+      if (tick / 4) % 2 == 0 { visible = 0 }
+    }
+
+    if visible == 1 {
+      // Vertices follow the centre without wrapping individually. Wrapping
+      // each one would put them on opposite edges as the ship crosses the
+      // seam, drawing the hull as a streak across the whole field; a vertex
+      // that runs off the edge is simply clipped instead.
+      let hull = [11.0, 0.0, -8.0, 6.5, -5.0, 0.0, -8.0, -6.5]
+      var hp = []
+      var k = 0
+      while k < 4 {
+        let lx = hull[k * 2]
+        let ly = hull[k * 2 + 1]
+        hp = @array_push(hp, ship_x + lx * heading_c - ly * heading_s)
+        hp = @array_push(hp, ship_y + lx * heading_s + ly * heading_c)
+        k = k + 1
+      }
+      ops = @array_push(ops, { "op": "polygon", "points": hp, "color": "green", "width": 1.5 })
+
+      if throttle > 0.15 {
+        let flame = [-7.0, 3.5, -14.0, 0.0, -7.0, -3.5]
+        var fp = []
+        var m = 0
+        while m < 3 {
+          let lx = flame[m * 2]
+          let ly = flame[m * 2 + 1]
+          fp = @array_push(fp, ship_x + lx * heading_c - ly * heading_s)
+          fp = @array_push(fp, ship_y + lx * heading_s + ly * heading_c)
+          m = m + 1
+        }
+        ops = @array_push(ops, { "op": "polygon", "points": fp, "color": "amber" })
+      }
+    }
+  }
+
+  // ─── Wave and run lifecycle ──────────────────────────
+
+  if over > 0.0 {
+    over = over - dt
+    ops = @array_push(ops, {
+      "op": "text", "x": 112.0, "y": 104.0, "text": "GAME OVER",
+      "color": "red", "size": 16.0
+    })
+    if over <= 0.0 {
+      reset_game()
+    }
+  } else if live_rocks() == 0 {
+    // A cleared wave is a boundary too.
+    @session_commit("wave cleared")
+    start_wave()
+  }
+
+  ops = @array_push(ops, {
+    "op": "text", "x": 6.0, "y": 6.0,
+    "text": to_str(score) + "  lives " + to_str(lives),
+    "color": "green", "size": 11.0
+  })
+
+  // One delta carrying the frame: the scene is retained, so the canvas element
+  // is patched rather than the tree rebuilt.
+  @ui_update("field", { "ops": ops })
+  @ui_update("readout", {
+    "content": "wave " + to_str(wave) + " · score " + to_str(score) + " · best " + to_str(best)
+  })
+}
+
+// Called once as the session ends (§5.5), before the final checkpoint is
+// sealed, so this write rides in that checkpoint.
+export fn shutdown(reason: string) {
+  if score > best {
+    best = score
+  }
+  @state_set("best", best)
+}

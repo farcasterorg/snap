@@ -13,13 +13,33 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/** Declared device input a continuous snap reads from its tick trace (§6.4). */
+export type SnapInputDeclaration = {
+  name: string;
+  kind: "button" | "axis" | "pointer" | "text";
+  label?: string;
+};
+
+/**
+ * Compute envelope as it appears on the wire.
+ *
+ * Every field the author may omit is optional here; defaults are resolved by
+ * validation rather than by consumers of this type.
+ */
 export type SnapCompute = {
   bytecode: string;
   entrypoint?: string;
+  execution_mode?: "finite" | "continuous";
   gas_limit?: number;
   capabilities?: string[];
   exports?: string[];
   state_schema?: Record<string, string>;
+  tick_rate?: number;
+  tick_gas_limit?: number;
+  session_gas_limit?: number;
+  checkpoint_interval?: number;
+  heap_size?: number;
+  inputs?: SnapInputDeclaration[];
 };
 
 export type SnapPageResponse = {

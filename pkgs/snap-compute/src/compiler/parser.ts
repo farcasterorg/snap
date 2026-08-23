@@ -1,5 +1,16 @@
 import { TokenType, type Token } from "./lexer";
-import type { Expr, Stmt, MatchPattern, FnDecl, FnParam, Program } from "./ast";
+import type {
+  Expr,
+  Stmt,
+  MatchPattern,
+  FnDecl,
+  FnParam,
+  Program,
+  StructDecl,
+  StructField,
+  SessionVarDecl,
+  HeapTypeRef,
+} from "./ast";
 
 export class Parser {
   private tokens: Token[];
@@ -11,14 +22,97 @@ export class Parser {
 
   parse(): Program {
     const functions: FnDecl[] = [];
+    const structs: StructDecl[] = [];
+    const sessionVars: SessionVarDecl[] = [];
+
     while (!this.isAtEnd()) {
       if (this.check(TokenType.Export) || this.check(TokenType.Fn)) {
         functions.push(this.parseFnDecl());
+      } else if (this.check(TokenType.Struct)) {
+        structs.push(this.parseStructDecl());
+      } else if (this.check(TokenType.Session)) {
+        sessionVars.push(this.parseSessionVarDecl());
       } else {
-        this.error(`Expected function declaration, got ${this.peek().value}`);
+        this.error(
+          `Expected a function, struct, or session declaration, got ${this.peek().value}`,
+        );
       }
     }
-    return { functions };
+    return { functions, structs, sessionVars };
+  }
+
+  /**
+   * `struct Entity { f32 x  f32 y  i32 health }`
+   *
+   * Fields are `<type> <name>`, matching the FIP's examples (§5.3). Separators
+   * are optional so both the `f32 x;` and newline-delimited forms parse.
+   */
+  private parseStructDecl(): StructDecl {
+    this.expect(TokenType.Struct);
+    const name = this.expect(TokenType.Ident).value;
+    this.expect(TokenType.LBrace);
+
+    const fields: StructField[] = [];
+    while (!this.check(TokenType.RBrace) && !this.isAtEnd()) {
+      const type = this.parseHeapTypeRef();
+      const fieldName = this.expect(TokenType.Ident).value;
+      fields.push({ name: fieldName, type });
+      // `;` and `,` are accepted as separators but never required.
+      this.match(TokenType.Semicolon);
+      this.match(TokenType.Comma);
+    }
+
+    this.expect(TokenType.RBrace);
+    return { name, fields };
+  }
+
+  /**
+   * `session var player: Entity = heap Entity`
+   * `session var enemies: array<Entity> = heap Entity[256]`
+   */
+  private parseSessionVarDecl(): SessionVarDecl {
+    this.expect(TokenType.Session);
+    this.expect(TokenType.Var);
+    const name = this.expect(TokenType.Ident).value;
+
+    let type: HeapTypeRef | null = null;
+    let isArray = false;
+    if (this.match(TokenType.Colon)) {
+      if (this.check(TokenType.TypeArray)) {
+        this.advance();
+        this.expect(TokenType.Lt);
+        type = this.parseHeapTypeRef();
+        this.expect(TokenType.Gt);
+        isArray = true;
+      } else {
+        type = this.parseHeapTypeRef();
+      }
+    }
+
+    let init: Expr | null = null;
+    if (this.match(TokenType.Assign)) {
+      init = this.parseExpr();
+    }
+
+    return { name, type, isArray, init };
+  }
+
+  /** A storage width (`f32`, `i32`, …) or a declared struct name. */
+  private parseHeapTypeRef(): HeapTypeRef {
+    // Value types are accepted here so that layout reports "not a storage
+    // type" with the offending name, rather than the parser reporting an
+    // unexpected token several characters earlier.
+    const token = this.expect(
+      TokenType.TypeStorage,
+      TokenType.TypeI64,
+      TokenType.TypeF64,
+      TokenType.TypeBool,
+      TokenType.TypeString,
+      TokenType.TypeMap,
+      TokenType.TypeArray,
+      TokenType.Ident,
+    );
+    return { name: token.value };
   }
 
   private parseFnDecl(): FnDecl {
@@ -32,7 +126,16 @@ export class Parser {
         const pName = this.expect(TokenType.Ident).value;
         let pType: string | undefined;
         if (this.match(TokenType.Colon)) {
-          pType = this.expect(TokenType.Ident, TokenType.TypeI64, TokenType.TypeF64, TokenType.TypeString, TokenType.TypeBool, TokenType.TypeMap, TokenType.TypeArray).value;
+          pType = this.expect(
+            TokenType.Ident,
+            TokenType.TypeI64,
+            TokenType.TypeF64,
+            TokenType.TypeString,
+            TokenType.TypeBool,
+            TokenType.TypeMap,
+            TokenType.TypeArray,
+            TokenType.TypeStorage,
+          ).value;
         }
         params.push({ name: pName, type: pType });
       } while (this.match(TokenType.Comma));
@@ -65,6 +168,14 @@ export class Parser {
     if (this.check(TokenType.For)) return this.parseForStmt();
     if (this.check(TokenType.Match)) return this.parseMatchStmt();
     if (this.check(TokenType.Return)) return this.parseReturnStmt();
+    if (this.check(TokenType.Free)) {
+      this.advance();
+      return { kind: "free", target: this.parseExpr() };
+    }
+    if (this.check(TokenType.Yield)) {
+      this.advance();
+      return { kind: "yield" };
+    }
 
     // Expression statement (or assignment)
     const expr = this.parseExpr();
@@ -82,6 +193,18 @@ export class Parser {
     const mutable = this.peek().type === TokenType.Var;
     this.advance(); // consume let/var
     const name = this.expect(TokenType.Ident).value;
+    // An optional type annotation; ignored for value types but needed when the
+    // binding names a struct so field access can resolve statically.
+    if (this.match(TokenType.Colon)) {
+      if (this.check(TokenType.TypeArray)) {
+        this.advance();
+        this.expect(TokenType.Lt);
+        this.parseHeapTypeRef();
+        this.expect(TokenType.Gt);
+      } else {
+        this.parseHeapTypeRef();
+      }
+    }
     this.expect(TokenType.Assign);
     const value = this.parseExpr();
     return { kind: "let", name, mutable, value };
@@ -283,6 +406,18 @@ export class Parser {
   }
 
   private parsePrimary(): Expr {
+    // `heap Entity` / `heap Entity[256]` / `heap f32[16]` (§5.3)
+    if (this.check(TokenType.Heap)) {
+      this.advance();
+      const type = this.parseHeapTypeRef();
+      let count: Expr | null = null;
+      if (this.match(TokenType.LBracket)) {
+        count = this.parseExpr();
+        this.expect(TokenType.RBracket);
+      }
+      return { kind: "heapAlloc", type, count };
+    }
+
     // Number
     if (this.check(TokenType.Number)) {
       const tok = this.advance();

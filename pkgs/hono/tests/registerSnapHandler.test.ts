@@ -39,18 +39,34 @@ const minimalSnapFn: SnapFunction = async () => ({
   },
 });
 
-function jfsPostBody() {
+function jfsPostBody(audience = "http://localhost") {
   const payload: SnapPayload = {
     fid: 1,
     inputs: {},
-    button_index: 0,
     timestamp: Math.floor(Date.now() / 1000),
+    audience,
+    user: { fid: 1 },
+    surface: { type: "standalone" },
   };
   return JSON.stringify({
     header: "dev",
     payload: encodePayload(payload),
     signature: "dev",
   });
+}
+
+function jfsPostBodyCompact(audience = "http://localhost") {
+  const payload: SnapPayload = {
+    fid: 1,
+    inputs: {},
+    timestamp: Math.floor(Date.now() / 1000),
+    audience,
+    user: { fid: 1 },
+    surface: { type: "standalone" },
+  };
+  const header = "dev";
+  const sig = "dev";
+  return `${header}.${encodePayload(payload)}.${sig}`;
 }
 
 describe("registerSnapHandler content type", () => {
@@ -67,7 +83,7 @@ describe("registerSnapHandler content type", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe(SNAP_CONTENT_TYPE);
-    expect(res.headers.get("Vary")).toBe("Accept");
+    expect(res.headers.get("Vary")).toBe("Accept, X-Snap-Payload");
     expect(res.headers.get("Link")).toBe(
       buildSnapAlternateLinkHeader("/", [MEDIA_TYPE, "text/html"]),
     );
@@ -83,7 +99,7 @@ describe("registerSnapHandler content type", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toMatch(/^text\/html/);
-    expect(res.headers.get("Vary")).toBe("Accept");
+    expect(res.headers.get("Vary")).toBe("Accept, X-Snap-Payload");
     expect(res.headers.get("Link")).toBe(
       buildSnapAlternateLinkHeader("/", [MEDIA_TYPE, "text/html"]),
     );
@@ -108,10 +124,26 @@ describe("registerSnapHandler content type", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe(SNAP_CONTENT_TYPE);
-    expect(res.headers.get("Vary")).toBe("Accept");
+    expect(res.headers.get("Vary")).toBe("Accept, X-Snap-Payload");
     expect(res.headers.get("Link")).toBe(
       buildSnapAlternateLinkHeader("/", [MEDIA_TYPE, "text/html"]),
     );
+  });
+
+  it("POST with JFS compact string body succeeds when skipJFSVerification is true", async () => {
+    const app = new Hono();
+    registerSnapHandler(app, minimalSnapFn, {
+      skipJFSVerification: true,
+    });
+
+    const res = await app.request("/", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: jfsPostBodyCompact(),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe(SNAP_CONTENT_TYPE);
   });
 
   it("POST with bare JSON body returns 400 when skipping JFS verification", async () => {
@@ -126,13 +158,52 @@ describe("registerSnapHandler content type", () => {
       body: JSON.stringify({
         fid: 1,
         inputs: {},
-        button_index: 0,
         timestamp: Math.floor(Date.now() / 1000),
       }),
     });
 
     expect(res.status).toBe(400);
     expect(res.headers.get("Content-Type")).toMatch(/^application\/json/);
+  });
+
+  it("POST with mismatched audience returns 400 origin_mismatch", async () => {
+    const app = new Hono();
+    registerSnapHandler(app, minimalSnapFn, {
+      skipJFSVerification: true,
+    });
+
+    const res = await app.request("http://localhost/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: jfsPostBody("https://evil.com"),
+    });
+
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: string };
+    expect(json.error).toContain("audience");
+    expect(json.error).toContain("evil.com");
+  });
+
+  it("POST succeeds when SNAP_PUBLIC_BASE_URL has a path (origin extracted)", async () => {
+    const prev = process.env.SNAP_PUBLIC_BASE_URL;
+    process.env.SNAP_PUBLIC_BASE_URL = "https://example.com/snap";
+    try {
+      const app = new Hono();
+      registerSnapHandler(app, minimalSnapFn, {
+        skipJFSVerification: true,
+      });
+
+      const res = await app.request("https://example.com/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: jfsPostBody("https://example.com"),
+      });
+
+      expect(res.status).toBe(200);
+    } finally {
+      if (prev === undefined) delete process.env.SNAP_PUBLIC_BASE_URL;
+      else process.env.SNAP_PUBLIC_BASE_URL = prev;
+    }
   });
 
   it("POST with invalid body returns application/json (not snap type)", async () => {

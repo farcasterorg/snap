@@ -42,7 +42,7 @@ const base64url = Buffer.from(bytecode)
   .replace(/=+$/, "");
 
 const RESPONSE = {
-  version: "1.1",
+  version: "2.1",
   theme: { accent: "green" },
   compute: {
     bytecode: base64url,

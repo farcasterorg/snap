@@ -5,7 +5,13 @@
       "name": "emulator",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@farcaster/snap-emulator", "dev"],
-      "port": 3000
+      "port": 3030
+    },
+    {
+      "name": "emulator-native",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@farcaster/snap-emulator-native", "web"],
+      "port": 8081
     },
     {
       "name": "snap-catalog",
@@ -48,6 +54,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "ui-catalog-elements", "dev"],
       "port": 3015
+    },
+    {
+      "name": "version-test",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "version-test", "dev"],
+      "port": 3016
     },
     {
       "name": "docs",

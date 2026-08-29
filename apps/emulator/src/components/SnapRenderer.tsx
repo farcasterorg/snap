@@ -2,7 +2,7 @@
 
 import { useColorMode } from "@neynar/ui/color-mode";
 import {
-  SnapView,
+  SnapCard,
   type SnapPage,
   type SnapActionHandlers,
   type SnapInputSink,
@@ -23,12 +23,13 @@ export function SnapRenderer({
 }) {
   const { mode } = useColorMode();
   return (
-    <SnapView
+    <SnapCard
       snap={snap}
       handlers={handlers}
       loading={loading}
       appearance={mode}
       onInput={onInput}
+      showOverflowWarning
     />
   );
 }

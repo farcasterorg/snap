@@ -17,7 +17,7 @@ registerSnapHandler(app, async (ctx): Promise<SnapHandlerResult> => {
   const body = timeBody(pref);
   const base = snapBaseUrlFromRequest(ctx.request);
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "blue" },
     ui: {
       root: "page",
@@ -42,8 +42,7 @@ registerSnapHandler(app, async (ctx): Promise<SnapHandlerResult> => {
         caption: {
           type: "badge",
           props: {
-            content:
-              "Choose format, then refresh. Time is from this server when it responds.",
+            label: "Choose format, then refresh",
           },
         },
         "btn-refresh": {

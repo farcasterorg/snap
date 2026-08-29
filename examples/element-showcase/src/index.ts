@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { registerSnapHandler } from "@farcaster/snap-hono";
-import type { SnapHandlerResult } from "@farcaster/snap";
+import type { SnapHandlerResult, SnapElementInput } from "@farcaster/snap";
 
-type View = "home" | "text" | "inputs" | "inputs_result" | "dataviz" | "grid";
+type View = "home" | "text" | "inputs" | "inputs_result" | "dataviz" | "grid" | "tall" | "links";
 
 const app = new Hono();
 
@@ -10,7 +10,7 @@ registerSnapHandler(app, async (ctx) => {
   const url = new URL(ctx.request.url);
   const rawView = url.searchParams.get("view") ?? "home";
   const view = (
-    ["home", "text", "inputs", "inputs_result", "dataviz", "grid"].includes(
+    ["home", "text", "inputs", "inputs_result", "dataviz", "grid", "tall", "links"].includes(
       rawView,
     )
       ? rawView
@@ -18,10 +18,16 @@ registerSnapHandler(app, async (ctx) => {
   ) as View;
   const base = snapBaseUrl(ctx.request);
 
-  if (ctx.action.type === "get") return homePage(base);
+  if (ctx.action.type === "get") {
+    return view === "tall" ? tallPage(base) : homePage(base);
+  }
 
   if (view === "inputs_result" && ctx.action.type === "post") {
-    return inputsResultPage(base, ctx.action.inputs, ctx.action.button_index);
+    return inputsResultPage(
+      base,
+      ctx.action.inputs,
+      `${url.pathname}${url.search}`,
+    );
   }
 
   switch (view) {
@@ -33,6 +39,10 @@ registerSnapHandler(app, async (ctx) => {
       return dataVizPage(base);
     case "grid":
       return gridPage(base);
+    case "tall":
+      return tallPage(base);
+    case "links":
+      return linksPage(base);
     default:
       return homePage(base);
   }
@@ -44,7 +54,7 @@ export default app;
 
 function homePage(base: string): SnapHandlerResult {
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "purple" },
     ui: {
       root: "page",
@@ -75,7 +85,7 @@ function homePage(base: string): SnapHandlerResult {
         "btn-row": {
           type: "stack",
           props: { direction: "horizontal" },
-          children: ["btn-text", "btn-inputs", "btn-dataviz", "btn-grid"],
+          children: ["btn-text", "btn-inputs", "btn-dataviz", "btn-grid", "btn-links"],
         },
         "btn-text": {
           type: "button",
@@ -117,6 +127,16 @@ function homePage(base: string): SnapHandlerResult {
             },
           },
         },
+        "btn-links": {
+          type: "button",
+          props: { label: "Links" },
+          on: {
+            press: {
+              action: "submit",
+              params: { target: `${base}/?view=links` },
+            },
+          },
+        },
       },
     },
   };
@@ -124,7 +144,7 @@ function homePage(base: string): SnapHandlerResult {
 
 function textPage(base: string): SnapHandlerResult {
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "blue" },
     ui: {
       root: "page",
@@ -152,15 +172,15 @@ function textPage(base: string): SnapHandlerResult {
         },
         "badge-pts": {
           type: "badge",
-          props: { content: "42 pts", variant: "secondary" },
+          props: { label: "42 pts", variant: "secondary" },
         },
         "badge-rank": {
           type: "badge",
-          props: { content: "Rank #1", variant: "secondary" },
+          props: { label: "Rank #1", variant: "secondary" },
         },
         "badge-level": {
           type: "badge",
-          props: { content: "Level 5", variant: "secondary" },
+          props: { label: "Level 5", variant: "secondary" },
         },
         body: {
           type: "item",
@@ -173,8 +193,7 @@ function textPage(base: string): SnapHandlerResult {
         caption: {
           type: "badge",
           props: {
-            content:
-              "Caption (100 chars) — timestamps, attribution, metadata",
+            label: "Caption — metadata",
           },
         },
         "btn-row": {
@@ -209,7 +228,7 @@ function textPage(base: string): SnapHandlerResult {
 
 function inputsPage(base: string): SnapHandlerResult {
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "teal" },
     ui: {
       root: "page",
@@ -232,7 +251,10 @@ function inputsPage(base: string): SnapHandlerResult {
         },
         "pick-group": {
           type: "toggle_group",
-          props: { name: "pick", options: [{ value: "alpha", label: "Alpha" }, { value: "beta", label: "Beta" }, { value: "gamma", label: "Gamma" }] },
+          props: {
+            name: "pick",
+            options: ["Alpha", "Beta", "Gamma"],
+          },
         },
         "rating-slider": {
           type: "slider",
@@ -302,7 +324,7 @@ function inputsPage(base: string): SnapHandlerResult {
 function inputsResultPage(
   base: string,
   inputs: Record<string, unknown>,
-  button_index: number,
+  postTargetPathAndSearch: string,
 ): SnapHandlerResult {
   const pick = typeof inputs.pick === "string" ? inputs.pick : "(none)";
   const rating = typeof inputs.rating === "number" ? inputs.rating : "?";
@@ -313,7 +335,7 @@ function inputsResultPage(
   const notify = inputs.notify === true ? "ON" : "OFF";
 
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "green" },
     ui: {
       root: "page",
@@ -360,7 +382,7 @@ function inputsResultPage(
         caption: {
           type: "badge",
           props: {
-            content: `Button index: ${button_index}. All input values sent via POST.`,
+            label: "POST submitted",
           },
         },
         "btn-row": {
@@ -395,7 +417,7 @@ function inputsResultPage(
 
 function dataVizPage(base: string): SnapHandlerResult {
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "amber" },
     ui: {
       root: "page",
@@ -487,7 +509,7 @@ function dataVizPage(base: string): SnapHandlerResult {
 function gridPage(base: string): SnapHandlerResult {
   // Grid doesn't exist in the new format — show the pixel art as an image instead
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "pink" },
     effects: ["confetti"],
     ui: {
@@ -534,6 +556,105 @@ function gridPage(base: string): SnapHandlerResult {
         "btn-home": {
           type: "button",
           props: { label: "Home" },
+          on: {
+            press: {
+              action: "submit",
+              params: { target: `${base}/?view=home` },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+function tallPage(base: string): SnapHandlerResult {
+  const children: string[] = ["title"];
+  const elements: Record<string, SnapElementInput> = {
+    page: { type: "stack", props: {}, children },
+    title: { type: "item", props: { title: "Tall Snap Example" } },
+  };
+
+  for (let i = 0; i < 5; i++) {
+    const id = `item_${i}`;
+    elements[id] = {
+      type: "item",
+      props: {
+        title: `Item ${i + 1}`,
+        description: "This content makes the snap taller than 500px to test the height indicator overlay.",
+      },
+    };
+    children.push(id);
+  }
+
+  children.push("btn-home");
+  elements["btn-home"] = {
+    type: "button",
+    props: { label: "Home" },
+    on: {
+      press: {
+        action: "submit",
+        params: { target: `${base}/?view=home` },
+      },
+    },
+  };
+
+  return {
+    version: "2.0",
+    theme: { accent: "red" },
+    ui: { root: "page", elements },
+  };
+}
+
+function linksPage(base: string): SnapHandlerResult {
+  return {
+    version: "2.0",
+    theme: { accent: "blue" },
+    ui: {
+      root: "page",
+      elements: {
+        page: {
+          type: "stack",
+          props: {},
+          children: ["title", "description", "sep", "btn-farcaster", "btn-poll-snap", "sep2", "btn-home"],
+        },
+        title: {
+          type: "item",
+          props: { title: "Links" },
+        },
+        description: {
+          type: "item",
+          props: {
+            description: "Open external URLs and other snaps.",
+          },
+        },
+        sep: { type: "separator", props: {} },
+        "btn-farcaster": {
+          type: "button",
+          props: { label: "farcaster.xyz" },
+          on: {
+            press: {
+              action: "open_url",
+              params: { target: "https://farcaster.xyz" },
+            },
+          },
+        },
+        "btn-poll-snap": {
+          type: "button",
+          props: { label: "Future Poll (snap)" },
+          on: {
+            press: {
+              action: "open_snap",
+              params: {
+                target: "https://future-poll-snap.host.neynar.app/",
+              },
+            },
+          },
+        },
+        sep2: { type: "separator", props: {} },
+        "btn-home": {
+          type: "button",
+          props: { label: "← Home" },
           on: {
             press: {
               action: "submit",

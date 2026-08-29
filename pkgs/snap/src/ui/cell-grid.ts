@@ -1,18 +1,33 @@
 import { z } from "zod";
-import { PALETTE_COLOR_VALUES } from "../colors.js";
+import { isSnapHexColorString, PALETTE_COLOR_VALUES } from "../colors.js";
 import {
   GRID_MIN_COLS,
   GRID_MAX_COLS,
   GRID_MIN_ROWS,
   GRID_MAX_ROWS,
   GRID_GAP_VALUES,
+  GRID_CELL_ASPECT_RATIO_VALUES,
+  GRID_MAX_WIDTH_VALUES,
 } from "../constants.js";
+
+/** Palette name or `#rrggbb`; input is trimmed so palette and hex rules match runtime resolvers. */
+const cellGridCellColorSchema = (field: "color" | "textColor") => z.preprocess(
+  (v) => (typeof v === "string" ? v.trim() : v),
+  z.union([
+    z.enum(PALETTE_COLOR_VALUES),
+    z.string().refine(isSnapHexColorString, {
+      message: `cell_grid cell ${field} hex must be #rrggbb`,
+    }),
+  ]),
+);
 
 const cellGridCellSchema = z.object({
   row: z.number().int().nonnegative(),
   col: z.number().int().nonnegative(),
-  color: z.enum(PALETTE_COLOR_VALUES).optional(),
+  color: cellGridCellColorSchema("color").optional(),
+  textColor: cellGridCellColorSchema("textColor").optional(),
   content: z.string().optional(),
+  value: z.string().min(1).max(30).optional(),
 });
 
 export const cellGridProps = z
@@ -22,7 +37,9 @@ export const cellGridProps = z
     rows: z.number().int().min(GRID_MIN_ROWS).max(GRID_MAX_ROWS),
     cells: z.array(cellGridCellSchema),
     gap: z.enum(GRID_GAP_VALUES).optional(),
+    cellAspectRatio: z.enum(GRID_CELL_ASPECT_RATIO_VALUES).optional(),
     rowHeight: z.number().int().min(8).max(64).optional(),
+    maxWidth: z.enum(GRID_MAX_WIDTH_VALUES).optional(),
     select: z.enum(["off", "single", "multiple"]).optional(),
   })
   .superRefine((val, ctx) => {

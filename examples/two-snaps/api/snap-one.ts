@@ -7,7 +7,7 @@ const app = new Hono();
 
 registerSnapHandler(app, async (): Promise<SnapHandlerResult> => {
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "blue" },
     ui: {
       root: "page",
@@ -31,8 +31,7 @@ registerSnapHandler(app, async (): Promise<SnapHandlerResult> => {
         caption: {
           type: "badge",
           props: {
-            content:
-              "Snap one: two links below — grin.io (browser) and snap two (same emulator).",
+            label: "Snap one: two links below",
           },
         },
         "btn-grin": {

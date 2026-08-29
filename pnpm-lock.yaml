@@ -26,6 +26,12 @@ importers:
 
   apps/docs:
     dependencies:
+      '@docsearch/css':
+        specifier: ^4.6.2
+        version: 4.6.2
+      '@docsearch/react':
+        specifier: ^4.6.2
+        version: 4.6.2(@algolia/client-search@5.50.2)(@types/react@19.2.14)(algoliasearch@5.50.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(search-insights@2.17.3)
       '@mdx-js/loader':
         specifier: ^3.1.1
         version: 3.1.1
@@ -169,6 +175,9 @@ importers:
       expo-linking:
         specifier: ~8.0.11
         version: 8.0.11(expo@54.0.33(@babel/core@7.29.0)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
+      expo-secure-store:
+        specifier: ~15.0.8
+        version: 15.0.8(expo@54.0.33(@babel/core@7.29.0)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))
       expo-status-bar:
         specifier: ~3.0.9
         version: 3.0.9(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
@@ -207,14 +216,145 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.12(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
       zod:
         specifier: ^4.0.0
         version: 4.3.6
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/button-orientation:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/cell-grid-square:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+      zod:
+        specifier: ^4.0.0
+        version: 4.3.6
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/cell-grid-text-color:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+      zod:
+        specifier: ^4.0.0
+        version: 4.3.6
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/compact-paginator:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/component-improvements:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
     devDependencies:
       '@types/node':
         specifier: ^24.5.2
@@ -235,8 +375,8 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -263,11 +403,39 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/item-media:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+      zod:
+        specifier: ^4.0.0
+        version: 4.3.6
     devDependencies:
       '@types/node':
         specifier: ^24.5.2
@@ -288,8 +456,8 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -316,8 +484,8 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.12(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -344,8 +512,8 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -372,8 +540,8 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -403,8 +571,36 @@ importers:
         specifier: workspace:*
         version: link:../../pkgs/hono
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.11(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
+      hono:
+        specifier: ^4.0.0
+        version: 4.12.9
+      zod:
+        specifier: ^4.0.0
+        version: 4.3.6
+    devDependencies:
+      '@types/node':
+        specifier: ^24.5.2
+        version: 24.12.0
+      tsx:
+        specifier: ^4.0.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  examples/version-test:
+    dependencies:
+      '@farcaster/snap':
+        specifier: workspace:*
+        version: link:../../pkgs/snap
+      '@farcaster/snap-hono':
+        specifier: workspace:*
+        version: link:../../pkgs/hono
+      '@hono/node-server':
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       hono:
         specifier: ^4.0.0
         version: 4.12.9
@@ -436,7 +632,7 @@ importers:
     devDependencies:
       '@farcaster/jfs':
         specifier: ^0.2.2
-        version: 0.2.2(@noble/curves@2.0.1)(typescript@5.9.3)(viem@2.47.10(typescript@5.9.3)(zod@4.3.6))
+        version: 0.2.2(@noble/curves@2.0.1)(typescript@5.9.3)(viem@2.47.12(typescript@5.9.3)(zod@4.3.6))
       '@types/node':
         specifier: ^25.5.0
         version: 25.5.0
@@ -533,17 +729,17 @@ importers:
   template:
     dependencies:
       '@farcaster/snap':
-        specifier: '*'
-        version: 1.10.0(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
+        specifier: ^2.0.1
+        version: 2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
       '@farcaster/snap-hono':
-        specifier: '*'
-        version: 1.4.3(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(hono@4.12.9)(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
+        specifier: ^2.0.1
+        version: 2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(hono@4.12.9)(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
       '@farcaster/snap-turso':
-        specifier: '*'
-        version: 1.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
+        specifier: ^2.0.1
+        version: 2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
       '@hono/node-server':
-        specifier: ^1.0.0
-        version: 1.19.12(hono@4.12.9)
+        specifier: ^1.19.13
+        version: 1.19.13(hono@4.12.9)
       '@noble/curves':
         specifier: ^2.0.0
         version: 2.0.1
@@ -576,6 +772,76 @@ packages:
 
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
+
+  '@algolia/abtesting@1.16.2':
+    resolution: {integrity: sha512-n9s6bEV6imdtIEd+BGP7WkA4pEZ5YTdgQ05JQhHwWawHg3hyjpNwC0TShGz6zWhv+jfLDGA/6FFNbySFS0P9cw==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/autocomplete-core@1.19.2':
+    resolution: {integrity: sha512-mKv7RyuAzXvwmq+0XRK8HqZXt9iZ5Kkm2huLjgn5JoCPtDy+oh9yxUMfDDaVCw0oyzZ1isdJBc7l9nuCyyR7Nw==}
+
+  '@algolia/autocomplete-plugin-algolia-insights@1.19.2':
+    resolution: {integrity: sha512-TjxbcC/r4vwmnZaPwrHtkXNeqvlpdyR+oR9Wi2XyfORkiGkLTVhX2j+O9SaCCINbKoDfc+c2PB8NjfOnz7+oKg==}
+    peerDependencies:
+      search-insights: '>= 1 < 3'
+
+  '@algolia/autocomplete-shared@1.19.2':
+    resolution: {integrity: sha512-jEazxZTVD2nLrC+wYlVHQgpBoBB5KPStrJxLzsIFl6Kqd1AlG9sIAGl39V5tECLpIQzB3Qa2T6ZPJ1ChkwMK/w==}
+    peerDependencies:
+      '@algolia/client-search': '>= 4.9.1 < 6'
+      algoliasearch: '>= 4.9.1 < 6'
+
+  '@algolia/client-abtesting@5.50.2':
+    resolution: {integrity: sha512-52iq0vHy1sphgnwoZyx5PmbEt8hsh+m7jD123LmBs6qy4GK7LbYZIeKd+nSnSipN2zvKRZ2zScS6h9PW3J7SXg==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-analytics@5.50.2':
+    resolution: {integrity: sha512-WpPIUg+cSG2aPUG0gS8Ko9DwRgbRPUZxJkolhL2aCsmSlcEEZT65dILrfg5ovcxtx0Kvr+xtBVsTMtsQWRtPDQ==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-common@5.50.2':
+    resolution: {integrity: sha512-Gj2MgtArGcsr82kIqRlo6/dCAFjrs2gLByEqyRENuT7ugrSMFuqg1vDzeBjRL1t3EJEJCFtT0PLX3gB8A6Hq4Q==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-insights@5.50.2':
+    resolution: {integrity: sha512-CUqoid5jDpmrc0oK3/xuZXFt6kwT0P9Lw7/nsM14YTr6puvmi+OUKmURpmebQF22S2vCG8L1DAoXXujxQUi/ug==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-personalization@5.50.2':
+    resolution: {integrity: sha512-AndZWFoc0gbP5901OeQJ73BazgGgSGiBEba4ohdoJuZwHTO2Gio8Q4L1VLmytMBYcviVigB0iICToMvEJxI4ug==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-query-suggestions@5.50.2':
+    resolution: {integrity: sha512-NWoL+psEkz5dIzweaByVXuEB45wS8/rk0E0AhMMnaVJdVs7TcACPH2/OURm+N0xRDITkTHqCna823rd6Uqntdg==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/client-search@5.50.2':
+    resolution: {integrity: sha512-ypSboUJ3XJoQz5DeDo82hCnrRuwq3q9ZdFhVKAik9TnZh1DvLqoQsrbBjXg7C7zQOtV/Qbge/HmyoV6V5L7MhQ==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/ingestion@1.50.2':
+    resolution: {integrity: sha512-VlR2FRXLw2bCB94SQo6zxg/Qi+547aOji6Pb+dKE7h1DMCCY317St+OpjpmgzE+bT2O9ALIc0V4nVIBOd7Gy+Q==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/monitoring@1.50.2':
+    resolution: {integrity: sha512-Cmvfp2+qopzQt8OilU97rhLhosq7ZrB6uieok3EwFUqG/aalPg6DgfCmu0yJMrYe+KMC1qRVt1MTRAUwLknUMQ==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/recommend@5.50.2':
+    resolution: {integrity: sha512-jrkuyKoOM7dFWQ/6Y4hQAse2SC3L/RldG6GnPjMvAj65h+7Ubb51S0pKk4ofSStF0xm4LCNe0C4T6XX4nOFDiQ==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/requester-browser-xhr@5.50.2':
+    resolution: {integrity: sha512-4107YLJqCudPiBUlwnk6oTSUVwU7ab+qL1SfQGEDYI8DZH5gsf1ekPt9JykXRKYXf2IfouFL5GiCY/PHTFIjYw==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/requester-fetch@5.50.2':
+    resolution: {integrity: sha512-vOrd3MQpLgmf6wXAueTuZ/cA0W4uRwIHHaxNy3h+a6YcNn6bCV/gFdZuv3F13v593zRU2k5R75NmvRWLenvMrw==}
+    engines: {node: '>= 14.0.0'}
+
+  '@algolia/requester-node-http@5.50.2':
+    resolution: {integrity: sha512-Mu9BFtgzGqDUy5Bcs2nMyoILIFSN13GKQaklKAFIsd0K3/9CpNyfeBc+/+Qs6mFZLlxG9qzullO7h+bjcTBuGQ==}
+    engines: {node: '>= 14.0.0'}
 
   '@alloc/quick-lru@5.2.0':
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
@@ -1160,6 +1426,40 @@ packages:
   '@changesets/write@0.4.0':
     resolution: {integrity: sha512-CdTLvIOPiCNuH71pyDu3rA+Q0n65cmAbXnwWH84rKGiFumFzkmHNT8KHTMEchcxN+Kl8I54xGUhJ7l3E7X396Q==}
 
+  '@docsearch/core@4.6.2':
+    resolution: {integrity: sha512-/S0e6Dj7Zcm8m9Rru49YEX49dhU11be68c+S/BCyN8zQsTTgkKzXlhRbVL5mV6lOLC2+ZRRryaTdcm070Ug2oA==}
+    peerDependencies:
+      '@types/react': '>= 16.8.0 < 20.0.0'
+      react: '>= 16.8.0 < 20.0.0'
+      react-dom: '>= 16.8.0 < 20.0.0'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+
+  '@docsearch/css@4.6.2':
+    resolution: {integrity: sha512-fH/cn8BjEEdM2nJdjNMHIvOVYupG6AIDtFVDgIZrNzdCSj4KXr9kd+hsehqsNGYjpUjObeKYKvgy/IwCb1jZYQ==}
+
+  '@docsearch/react@4.6.2':
+    resolution: {integrity: sha512-/BbtGFtqVOGwZx0dw/UfhN/0/DmMQYnulY4iv0tPRhC2JCXv0ka/+izwt3Jzo1ZxXS/2eMvv9zHsBJOK1I9f/w==}
+    peerDependencies:
+      '@types/react': '>= 16.8.0 < 20.0.0'
+      react: '>= 16.8.0 < 20.0.0'
+      react-dom: '>= 16.8.0 < 20.0.0'
+      search-insights: '>= 1 < 3'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      search-insights:
+        optional: true
+
   '@emnapi/runtime@1.9.1':
     resolution: {integrity: sha512-VYi5+ZVLhpgK4hQ0TAjiQiZ6ol0oe4mBx7mVv7IflsiEp0OWoVsp/+f9Vc1hOhE0TtkORVrI1GvzyreqpgWtkA==}
 
@@ -1437,16 +1737,16 @@ packages:
       typescript: '>= 5.8.3'
       viem: 2.x
 
-  '@farcaster/snap-hono@1.4.3':
-    resolution: {integrity: sha512-io2mRAMdWonyfhzv4ygx1W8mtObejnz35jqYwcIl5yGAk/JwDb8NKYgijxnbBeZFpzHz+6mz9aTziuELTJTQWA==}
+  '@farcaster/snap-hono@2.0.1':
+    resolution: {integrity: sha512-ycpQHVlPJ4NqqueWj2mQeK2RdLNEjSegfHCM+NwBpvtNZCHZAwjvwdh7ZCwHXRBknPdeLYiLs+zgK5tENmW+Yw==}
     peerDependencies:
       hono: '>=4.0.0'
 
-  '@farcaster/snap-turso@1.0.1':
-    resolution: {integrity: sha512-K+Km0jgSB3HUhisXZ/ZdvebCnEbaTue0A8+lXo9gEObKl87BiXQM0lbrA7Svls4QTe52kR8leBmpxRY8hKdfZg==}
+  '@farcaster/snap-turso@2.0.1':
+    resolution: {integrity: sha512-c0y5XaX1WKXryWIvJSK7WmRXggpEK5/+tl7loweMG8YgOR/fl/TCsSWnpaXkTovhvffvGR4djoPDmasxksAt+A==}
 
-  '@farcaster/snap@1.10.0':
-    resolution: {integrity: sha512-rRG6q/tu3d2Ns90zBdCYo/24yLylch/ADEl1Z+Feron8PyJnWCMnCKy63B9irR0VnjNy0CySAuoL52VmzohVbA==}
+  '@farcaster/snap@2.0.1':
+    resolution: {integrity: sha512-hUwmzC0H3E22lHDXAE70u1QvKMvDAZ1oZ2AvRL0Ct58KafVK1oEce1dAKQjhKKZRuo9iduL7Aty2vrf09t6gXA==}
     peerDependencies:
       '@json-render/react': '*'
       '@neynar/ui': '*'
@@ -1484,14 +1784,8 @@ packages:
   '@fontsource/architects-daughter@5.2.7':
     resolution: {integrity: sha512-W7tHXduV9kRQZDTqcU4Rnc/GtSq9cYUHOnhvcRPjy87u5x/oRqKXPU2PghqbktTECOIh1N0qVZLt9rwqa+aWhg==}
 
-  '@hono/node-server@1.19.11':
-    resolution: {integrity: sha512-dr8/3zEaB+p0D2n/IUrlPF1HZm586qgJNXK1a9fhg/PzdtkK7Ksd5l312tJX2yBuALqDYBlG20QEbayqPyxn+g==}
-    engines: {node: '>=18.14.1'}
-    peerDependencies:
-      hono: ^4
-
-  '@hono/node-server@1.19.12':
-    resolution: {integrity: sha512-txsUW4SQ1iilgE0l9/e9VQWmELXifEFvmdA1j6WFh/aFPj99hIntrSsq/if0UWyGVkmrRPKA1wCeP+UCr1B9Uw==}
+  '@hono/node-server@1.19.13':
+    resolution: {integrity: sha512-TsQLe4i2gvoTtrHje625ngThGBySOgSK3Xo2XRYOdqGN1teR8+I7vchQC46uLJi8OF62YTYA3AhSpumtkhsaKQ==}
     engines: {node: '>=18.14.1'}
     peerDependencies:
       hono: ^4
@@ -2547,6 +2841,10 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
+  algoliasearch@5.50.2:
+    resolution: {integrity: sha512-Tfp26yoNWurUjfgK4GOrVJQhSNXu9tJtHfFFNosgT2YClG+vPyUjX/gbC8rG39qLncnZg8Fj34iarQWpMkqefw==}
+    engines: {node: '>= 14.0.0'}
+
   anser@1.4.10:
     resolution: {integrity: sha512-hCv9AqTQ8ycjpSd3upOJd7vFwW1JaoYQ7tpham03GJ1ca8/65rqn0RpaWpItOAd6ylW9wAw6luXYPJIyPFVOww==}
 
@@ -3265,6 +3563,11 @@ packages:
     peerDependencies:
       react: '*'
       react-native: '*'
+
+  expo-secure-store@15.0.8:
+    resolution: {integrity: sha512-lHnzvRajBu4u+P99+0GEMijQMFCOYpWRO4dWsXSuMt77+THPIGjzNvVKrGSl6mMrLsfVaKL8BpwYZLGlgA+zAw==}
+    peerDependencies:
+      expo: '*'
 
   expo-server@1.0.5:
     resolution: {integrity: sha512-IGR++flYH70rhLyeXF0Phle56/k4cee87WeQ4mamS+MkVAVP+dDlOHf2nN06Z9Y2KhU0Gp1k+y61KkghF7HdhA==}
@@ -4348,6 +4651,14 @@ packages:
   outdent@0.5.0:
     resolution: {integrity: sha512-/jHxFIzoMXdqPzTaCpFzAAWhpkSjZPF4Vsn6jAfNpmbH/ymsmd7Qc6VE9BGn0L6YMj6uwpQLxCECpus4ukKS9Q==}
 
+  ox@0.14.13:
+    resolution: {integrity: sha512-N3slDyEUq3qGw/53Xd8YZPZD7NUbbiOJDeWKvQ1ElNo2mFjjz6cV2TIbGenHw7k5ATcefDQh42dwUWoGtxU9Hg==}
+    peerDependencies:
+      typescript: '>=5.4.0'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   ox@0.14.7:
     resolution: {integrity: sha512-zSQ/cfBdolj7U4++NAvH7sI+VG0T3pEohITCgcQj8KlawvTDY4vGVhDT64Atsm0d6adWfIYHDpu88iUBMMp+AQ==}
     peerDependencies:
@@ -4790,6 +5101,9 @@ packages:
 
   scheduler@0.27.0:
     resolution: {integrity: sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==}
+
+  search-insights@2.17.3:
+    resolution: {integrity: sha512-RQPdCYTa8A68uM2jwxoY842xDhvx3E5LFL1LxvxCNMev4o5mLuokczhzjAgGwUZBAmOKZknArSxLKmXtIi2AxQ==}
 
   semver@6.3.1:
     resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
@@ -5259,8 +5573,8 @@ packages:
   vfile@6.0.3:
     resolution: {integrity: sha512-KzIbH/9tXat2u30jf+smMwFCsno4wHVdNmzFyL+T/L3UGqqk6JKfVqOFOZEpZSHADH1k40ab6NUIXZq422ov3Q==}
 
-  viem@2.47.10:
-    resolution: {integrity: sha512-D+l6SDDZWB5bh8u9hgICzMX2/egMrgEQ+Pef/QkZgmOl6bOTyCQMSgWAH8jZTWJ/218J9QNv7s/9BH6Wu5oPDg==}
+  viem@2.47.12:
+    resolution: {integrity: sha512-tz3CBeGUMU357aZqzlHskgAiEoC3k0/PuEwBSOxh4EQ3uuNr4GJ2Gc67ArNYmdm4MVTVL+rsRdKYoqbloUva6g==}
     peerDependencies:
       typescript: '>=5.0.4'
     peerDependenciesMeta:
@@ -5490,6 +5804,112 @@ snapshots:
   '@0no-co/graphql.web@1.2.0': {}
 
   '@adraffy/ens-normalize@1.11.1': {}
+
+  '@algolia/abtesting@1.16.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/autocomplete-core@1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)(search-insights@2.17.3)':
+    dependencies:
+      '@algolia/autocomplete-plugin-algolia-insights': 1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)(search-insights@2.17.3)
+      '@algolia/autocomplete-shared': 1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)
+    transitivePeerDependencies:
+      - '@algolia/client-search'
+      - algoliasearch
+      - search-insights
+
+  '@algolia/autocomplete-plugin-algolia-insights@1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)(search-insights@2.17.3)':
+    dependencies:
+      '@algolia/autocomplete-shared': 1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)
+      search-insights: 2.17.3
+    transitivePeerDependencies:
+      - '@algolia/client-search'
+      - algoliasearch
+
+  '@algolia/autocomplete-shared@1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)':
+    dependencies:
+      '@algolia/client-search': 5.50.2
+      algoliasearch: 5.50.2
+
+  '@algolia/client-abtesting@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/client-analytics@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/client-common@5.50.2': {}
+
+  '@algolia/client-insights@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/client-personalization@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/client-query-suggestions@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/client-search@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/ingestion@1.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/monitoring@1.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/recommend@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
+  '@algolia/requester-browser-xhr@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+
+  '@algolia/requester-fetch@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
+
+  '@algolia/requester-node-http@5.50.2':
+    dependencies:
+      '@algolia/client-common': 5.50.2
 
   '@alloc/quick-lru@5.2.0': {}
 
@@ -6281,6 +6701,28 @@ snapshots:
       human-id: 4.1.3
       prettier: 2.8.8
 
+  '@docsearch/core@4.6.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+    optionalDependencies:
+      '@types/react': 19.2.14
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+
+  '@docsearch/css@4.6.2': {}
+
+  '@docsearch/react@4.6.2(@algolia/client-search@5.50.2)(@types/react@19.2.14)(algoliasearch@5.50.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(search-insights@2.17.3)':
+    dependencies:
+      '@algolia/autocomplete-core': 1.19.2(@algolia/client-search@5.50.2)(algoliasearch@5.50.2)(search-insights@2.17.3)
+      '@docsearch/core': 4.6.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@docsearch/css': 4.6.2
+    optionalDependencies:
+      '@types/react': 19.2.14
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+      search-insights: 2.17.3
+    transitivePeerDependencies:
+      - '@algolia/client-search'
+      - algoliasearch
+
   '@emnapi/runtime@1.9.1':
     dependencies:
       tslib: 2.8.1
@@ -6646,11 +7088,11 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.1.1
 
-  '@farcaster/jfs@0.2.2(@noble/curves@2.0.1)(typescript@5.9.3)(viem@2.47.10(typescript@5.9.3)(zod@4.3.6))':
+  '@farcaster/jfs@0.2.2(@noble/curves@2.0.1)(typescript@5.9.3)(viem@2.47.12(typescript@5.9.3)(zod@4.3.6))':
     dependencies:
       '@noble/curves': 2.0.1
       typescript: 5.9.3
-      viem: 2.47.10(typescript@5.9.3)(zod@4.3.6)
+      viem: 2.47.12(typescript@5.9.3)(zod@4.3.6)
 
   '@farcaster/jfs@0.2.2(@noble/curves@2.0.1)(typescript@5.9.3)(viem@2.47.6(typescript@5.9.3)(zod@4.3.6))':
     dependencies:
@@ -6658,11 +7100,11 @@ snapshots:
       typescript: 5.9.3
       viem: 2.47.6(typescript@5.9.3)(zod@4.3.6)
 
-  '@farcaster/jfs@0.3.0(typescript@5.9.3)(viem@2.47.10(typescript@5.9.3)(zod@4.3.6))':
+  '@farcaster/jfs@0.3.0(typescript@5.9.3)(viem@2.47.12(typescript@5.9.3)(zod@4.3.6))':
     dependencies:
       '@noble/curves': 2.0.1
       typescript: 5.9.3
-      viem: 2.47.10(typescript@5.9.3)(zod@4.3.6)
+      viem: 2.47.12(typescript@5.9.3)(zod@4.3.6)
 
   '@farcaster/jfs@0.3.0(typescript@5.9.3)(viem@2.47.6(typescript@5.9.3)(zod@4.3.6))':
     dependencies:
@@ -6670,9 +7112,9 @@ snapshots:
       typescript: 5.9.3
       viem: 2.47.6(typescript@5.9.3)(zod@4.3.6)
 
-  '@farcaster/snap-hono@1.4.3(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(hono@4.12.9)(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
+  '@farcaster/snap-hono@2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(hono@4.12.9)(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
     dependencies:
-      '@farcaster/snap': 1.10.0(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
+      '@farcaster/snap': 2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
       '@resvg/resvg-wasm': 2.6.2
       hono: 4.12.9
       satori: 0.10.14
@@ -6686,9 +7128,9 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@farcaster/snap-turso@1.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
+  '@farcaster/snap-turso@2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
     dependencies:
-      '@farcaster/snap': 1.10.0(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
+      '@farcaster/snap': 2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)
       '@tursodatabase/serverless': 0.2.4
     transitivePeerDependencies:
       - '@json-render/react'
@@ -6700,11 +7142,11 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@farcaster/snap@1.10.0(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
+  '@farcaster/snap@2.0.1(@json-render/react@0.15.0(react@19.2.4)(zod@4.3.6))(@neynar/ui@1.2.2(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.2.2))(lucide-react@1.7.0(react@19.2.4))(react@19.2.4)(typescript@5.9.3)(zod@4.3.6)':
     dependencies:
-      '@farcaster/jfs': 0.3.0(typescript@5.9.3)(viem@2.47.10(typescript@5.9.3)(zod@4.3.6))
+      '@farcaster/jfs': 0.3.0(typescript@5.9.3)(viem@2.47.12(typescript@5.9.3)(zod@4.3.6))
       '@json-render/core': 0.15.0(zod@4.3.6)
-      viem: 2.47.10(typescript@5.9.3)(zod@4.3.6)
+      viem: 2.47.12(typescript@5.9.3)(zod@4.3.6)
       zod: 4.3.6
     optionalDependencies:
       '@json-render/react': 0.15.0(react@19.2.4)(zod@4.3.6)
@@ -6737,11 +7179,7 @@ snapshots:
 
   '@fontsource/architects-daughter@5.2.7': {}
 
-  '@hono/node-server@1.19.11(hono@4.12.9)':
-    dependencies:
-      hono: 4.12.9
-
-  '@hono/node-server@1.19.12(hono@4.12.9)':
+  '@hono/node-server@1.19.13(hono@4.12.9)':
     dependencies:
       hono: 4.12.9
 
@@ -7738,6 +8176,23 @@ snapshots:
 
   agent-base@7.1.4: {}
 
+  algoliasearch@5.50.2:
+    dependencies:
+      '@algolia/abtesting': 1.16.2
+      '@algolia/client-abtesting': 5.50.2
+      '@algolia/client-analytics': 5.50.2
+      '@algolia/client-common': 5.50.2
+      '@algolia/client-insights': 5.50.2
+      '@algolia/client-personalization': 5.50.2
+      '@algolia/client-query-suggestions': 5.50.2
+      '@algolia/client-search': 5.50.2
+      '@algolia/ingestion': 1.50.2
+      '@algolia/monitoring': 1.50.2
+      '@algolia/recommend': 5.50.2
+      '@algolia/requester-browser-xhr': 5.50.2
+      '@algolia/requester-fetch': 5.50.2
+      '@algolia/requester-node-http': 5.50.2
+
   anser@1.4.10: {}
 
   ansi-colors@4.1.3: {}
@@ -8520,6 +8975,10 @@ snapshots:
       invariant: 2.2.4
       react: 19.1.0
       react-native: 0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)
+
+  expo-secure-store@15.0.8(expo@54.0.33(@babel/core@7.29.0)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)):
+    dependencies:
+      expo: 54.0.33(@babel/core@7.29.0)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
 
   expo-server@1.0.5: {}
 
@@ -10105,6 +10564,21 @@ snapshots:
 
   outdent@0.5.0: {}
 
+  ox@0.14.13(typescript@5.9.3)(zod@4.3.6):
+    dependencies:
+      '@adraffy/ens-normalize': 1.11.1
+      '@noble/ciphers': 1.3.0
+      '@noble/curves': 1.9.1
+      '@noble/hashes': 1.8.0
+      '@scure/bip32': 1.7.0
+      '@scure/bip39': 1.6.0
+      abitype: 1.2.3(typescript@5.9.3)(zod@4.3.6)
+      eventemitter3: 5.0.1
+    optionalDependencies:
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - zod
+
   ox@0.14.7(typescript@5.9.3)(zod@4.3.6):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
@@ -10646,6 +11120,8 @@ snapshots:
 
   scheduler@0.27.0: {}
 
+  search-insights@2.17.3: {}
+
   semver@6.3.1: {}
 
   semver@7.7.4: {}
@@ -11101,7 +11577,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  viem@2.47.10(typescript@5.9.3)(zod@4.3.6):
+  viem@2.47.12(typescript@5.9.3)(zod@4.3.6):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -11109,7 +11585,7 @@ snapshots:
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@4.3.6)
       isows: 1.0.7(ws@8.18.3)
-      ox: 0.14.7(typescript@5.9.3)(zod@4.3.6)
+      ox: 0.14.13(typescript@5.9.3)(zod@4.3.6)
       ws: 8.18.3
     optionalDependencies:
       typescript: 5.9.3

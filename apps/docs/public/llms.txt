@@ -1,0 +1,281 @@
+# @farcaster/snap
+
+> TypeScript SDK for building Farcaster Snaps — interactive feed cards driven by server-returned JSON. Provides schema validation, component catalog, React + React Native renderers, and server utilities.
+
+## SnapResponse Format
+
+Every snap handler returns a `SnapResponse`:
+
+```json
+{
+  "version": "2.0",
+  "theme": { "accent": "purple" },
+  "effects": ["confetti"],
+  "ui": {
+    "root": "page",
+    "elements": {
+      "page": { "type": "stack", "props": {}, "children": ["title", "btn"] },
+      "title": { "type": "text", "props": { "content": "Hello", "weight": "bold" } },
+      "btn": {
+        "type": "button",
+        "props": { "label": "Go", "variant": "primary" },
+        "on": { "press": { "action": "submit", "params": { "target": "https://example.com/" } } }
+      }
+    }
+  }
+}
+```
+
+Top-level fields: `version` (required, `"1.0"`, `"2.0"`, or `"2.1"`), `theme` (optional, `{ accent: PaletteColor }`), `effects` (optional, `["confetti"]`), `compute` (optional, Snap Compute envelope), `ui` (required).
+
+`"2.1"` is the Snap Compute version: same element set as `"2.0"`, plus a `compute` envelope carrying bytecode the client executes. A client that cannot execute it renders the static `ui` instead.
+
+`ui.root` is the ID of the root element. `ui.elements` is a flat map of element ID to element definition.
+
+## Structural Constraints
+
+| Constraint | Limit |
+|------------|-------|
+| Total elements | Max **64** in `ui.elements` |
+| Root children | Max **7** children on the root element |
+| Children per element | Max **6** per non-root container (`stack`, `item_group`); `paginator` pages are exempt |
+| Nesting depth | Max **5** levels from root to deepest leaf |
+
+## Components (17 total)
+
+### Display Components
+
+**badge** — Inline label with optional icon.
+- `label` (string, required, max 30)
+- `variant` (optional): `"default"` (filled) | `"outline"` (bordered). Default: `"default"`
+- `color` (optional): PaletteColor. Default: `"accent"`
+- `icon` (optional): IconName
+
+**button** — Action trigger. Bind via `on.press`.
+- `label` (string, required, max 30)
+- `variant` (optional): `"primary"` (filled accent) | `"secondary"` (bordered). Default: `"secondary"`
+- `icon` (optional): IconName
+
+**icon** — Standalone Lucide icon.
+- `name` (IconName, required)
+- `color` (optional): PaletteColor. Default: `"accent"`
+- `size` (optional): `"sm"` (16px) | `"md"` (20px). Default: `"md"`
+
+**image** — HTTPS image with fixed aspect ratio.
+- `url` (string, required)
+- `aspect` (required): `"1:1"` | `"16:9"` | `"4:3"` | `"9:16"` | `"4:1"`
+- `alt` (string, optional)
+- `title` (string, optional, max 80) and `subtitle` (string, optional, max 120) render readable overlay text. Use this for hero-like image titles; do not create a separate hero component.
+
+**item** — Content row matching shadcn Item: optional left media, content, and right-side actions slot.
+- `title` (string, required, max 100)
+- `description` (string, optional, max 160)
+- `variant` (optional): `"default"`. Default: `"default"`
+- `media` (optional): left-side media. Icon media: `{ "variant": "icon", "name": IconName, "color"?: PaletteColor }`. Image media: `{ "variant": "image", "url": string, "alt"?: string, "round"?: boolean }`.
+- Children render in the actions slot (right side). Badges, buttons, and icons are all valid — but the item itself is not interactive, so avoid navigation-style icons (`chevron-right`, `arrow-right`, `external-link`) that imply the row navigates.
+
+**progress** — Horizontal progress bar.
+- `value` (number, required, 0 to max)
+- `max` (number, required, > 0)
+- `label` (string, optional, max 60)
+
+**separator** — Visual divider.
+- `orientation` (optional): `"horizontal"` | `"vertical"`. Default: `"horizontal"`
+
+**text** — Text block.
+- `content` (string, required, max 320)
+- `size` (optional): `"md"` (body) | `"sm"` (caption). Default: `"md"`
+- `weight` (optional): `"bold"` | `"normal"`. Default: `"normal"`
+- `align` (optional): `"left"` | `"center"` | `"right"`. Default: `"left"`
+- `maxLines` (optional): integer 1–6. Default: no clamp. Set this when body text should use a bounded number of visible lines.
+
+### Data Components
+
+**bar_chart** — Horizontal bar chart with labeled bars.
+- `bars` (array, required, 1–6 items): each `{ label: string (max 40), value: number (≥0), color?: PaletteColor }`
+- `max` (number, optional, ≥0): ceiling value; defaults to max bar value
+- `color` (optional): PaletteColor. Default bar color. Default: `"accent"`
+
+**cell_grid** — Colored cell grid, optionally interactive.
+- `name` (string, optional): POST inputs key. Default: `"grid_tap"`
+- `cols` (number, required, 2–32)
+- `rows` (number, required, 2–16)
+- `cells` (array, required): sparse list of `{ row, col, color?: PaletteColor | #rrggbb, textColor?: PaletteColor | #rrggbb, content?: string, value?: string (1–30 chars) }`. `textColor` overrides the default auto-contrast text color for that cell. When `value` is set on a cell, that string is what's written to `inputs[name]` on press/select; otherwise `"row,col"` is used. Use `value` for grids with meaningful labels (calendar days, alphabet letters, region codes) so handlers don't have to reverse-lookup. Use the row/col fallback for true coordinate grids (minesweeper, tic-tac-toe, pixel art).
+- `gap` (optional): `"none"` (0px) | `"sm"` (1px) | `"md"` (2px) | `"lg"` (4px). Default: `"sm"`
+- `cellAspectRatio` (optional): `"auto"` | `"square"`. Default: `"auto"`. Use `"square"` for game boards whose cells must stay square as snap width changes.
+- `rowHeight` (number, optional, 8–64): pixel height per row. Default: 28. Grid height = rows × rowHeight
+- `maxWidth` (optional): `"sm"` | `"md"` | `"lg"`. Default: `"lg"` (full-width). Use `sm`/`md` with `cellAspectRatio: "square"` for small centered boards that should not stretch full-width.
+- `select` (optional): `"off"` | `"single"` | `"multiple"`. Default: `"off"`. With `select: "off"`, bind `on.press` for press-to-act (each press writes the cell's `value` or `"row,col"` to `inputs[name]` and fires the action). With `"single"` / `"multiple"`, presses accumulate selection state and pair with a separate submit `button` (multi-select joins values with `|`); `on.press` is ignored.
+- Events: `press` — fires on cell press, only when `select: "off"`; `inputs[name]` is set to the pressed cell's `value` (or `"row,col"` fallback) before the bound action runs
+
+**canvas** — Drawing surface for simulations, games, and visualizations. Places objects at arbitrary positions, which no other element does.
+- `width` (number, required, positive integer): logical coordinate width
+- `height` (number, required, positive integer): logical coordinate height
+- `background` (PaletteColor, optional): surface fill. Default: theme muted
+- `ops` (array, required): draw operations, painted in order (later covers earlier)
+- `controls` (array, optional): interactive controls drawn over the ops
+- `sprites` (array, optional): artwork a `sprite` op can draw, by name
+
+Ops are discriminated by `op`. Colors are palette colors. Coordinates must be finite and may fall outside the surface — the renderer clips.
+- `{ op: "rect", x, y, w, h, color, fill?: boolean }` — `w`/`h` non-negative; `fill` default true
+- `{ op: "circle", x, y, r, color, fill?: boolean }` — `r` non-negative
+- `{ op: "line", x1, y1, x2, y2, color, width?: number }` — `width` default 1
+- `{ op: "text", x, y, text, color?: PaletteColor, size?: number }` — `size` default 8
+- `{ op: "sprite", name, x, y, w?, h?, rot?, flip_x?, flip_y? }` — draws a declared sprite, anchored at its CENTER. `rot` in radians about the center; `flip_x`/`flip_y` mirror about it. Naming an undeclared sprite draws nothing.
+- `{ op: "polygon", points: number[], color, width?: number }` — flat `[x0,y0,x1,y1,...]`, 3+ vertices, closes itself, outline only (no `fill`). One op and one rotation per vertex, where the same shape from `line` ops costs an op per edge and two rotations per shared vertex.
+
+Sprites are declared on the element and drawn by name, so the artwork travels once with the retained scene while each tick's delta carries only a name and a position. Two sources:
+- `{ name, w, h, palette: string[], pixels: string }` — inline pixel art. `palette` is 1-255 LITERAL `#rrggbb` colors, not palette names: pixel art needs gradients and shade ramps that eight theme names cannot express, at the cost of not following light/dark mode. `pixels` is row-major hex indices, `0` transparent. Index width is DERIVED from the palette: one hex digit at <=15 entries, two beyond, so length is `w * h` or `w * h * 2`. No count or size cap: for a compute snap the art is bytecode constants, already bounded by the 64 KiB constant pool and 256 KiB module. No asset host, works offline, snap stays self-contained.
+- `{ name, url, w, h }` — full-color artwork the client fetches. Costs a network dependency; an unreachable host draws a gap.
+
+Controls are declared, not drawn: the client renders them so they look native to the device, and a control reports input where an op does not. `x`/`y` are the center and `r` is both the drawn and the touch radius, in canvas units.
+- `{ control: "button", name, x, y, r, label?: string, color?: PaletteColor }` — reports `name` as one byte, 1 on press and 0 on release
+- `{ control: "joystick", name, x, y, r, color?: PaletteColor }` — reports `<name>_x` and `<name>_y`, each an i16 axis in [-1, 1]; a released stick reports zero on both
+
+Each control `name` should match an entry in the compute envelope's `inputs`. Controls draw on a static render but are inert there — nothing consumes their input without a live session.
+
+The surface scales to the available width and keeps its aspect ratio, so use your own units. Ops rather than pixels: a 320x240 RGBA frame is 300 KB, past the state value limits, and too costly to emit per tick. A continuous snap redraws by patching one canvas element's `ops`, so a frame is a single scene delta.
+
+### Container Components
+
+**paginator** — Client-side page navigation without a server round trip.
+- Children are page element IDs; one child renders at a time.
+- `initialPage` (optional): zero-based page index. Default: `0`
+- `showIndicators` (optional): boolean. Default: `true`
+- `showControls` (optional): boolean. Default: `true`
+- `controlsPosition` (optional): `"top"` | `"bottom"`. Default: `"bottom"`. Moves the built-in pagination bar above or below page content; use `"top"` to keep controls stable when page heights vary.
+- `transition` (optional): `"slide"` | `"fade"` | `"scale"` | `"none"`. Default: `"slide"`. Controls the local page-change animation.
+- The current page is json-render local UI state only and is never included in POST `inputs`.
+- Set both `showControls: false` and `showIndicators: false` to hide the built-in pagination bar.
+- Buttons or tappable `cell_grid` cells anywhere in the same snap can bind local actions: `paginator_next` with `params: {}`, `paginator_prev` with `params: {}`, and `paginator_go_to` with `params: { "page": 0 }`. These affect the snap's rendered paginator, never POST, and support one paginator per snap in this release.
+- Paginator children may exceed the normal per-container child limit, but the snap still must stay within 64 total elements and max nesting depth.
+
+**stack** — Layout container.
+- `direction` (optional): `"vertical"` | `"horizontal"`. Default: `"vertical"`
+- `gap` (optional): `"none"` | `"sm"` | `"md"` | `"lg"`. Vertical px: 0/4/16/24. Horizontal px: 0/4/8/16 (tighter, since children sit side-by-side). Default for vertical: `"md"`. Default for horizontal is column-aware: 2 cols → `"lg"` (16px), 3 cols → `"md"` (8px), 4+ cols → `"sm"` (4px), unknown → `"md"` (8px). An explicit value always wins — override the default when you have a deliberate visual reason (e.g. tighter toolbar, extra breathing room around a hero row).
+- `justify` (optional): `"start"` | `"center"` | `"end"` | `"between"` | `"around"`
+- `columns` (optional, horizontal only): `2`–`6` — CSS grid with equal columns (mixed children or layout that needs fixed column counts).
+- Children are element IDs
+
+**item_group** — Groups item children.
+- `border` (boolean, optional)
+- `separator` (boolean, optional)
+- `gap` (optional): `"none"` | `"sm"` | `"md"` | `"lg"`
+- Children must be item elements
+
+### Field Components
+
+Field values are sent in POST `inputs[name]` when a `submit` action fires.
+
+**input** — Text or number input.
+- `name` (string, required)
+- `type` (optional): `"text"` | `"number"`. Default: `"text"`
+- `label` (string, optional, max 60)
+- `placeholder` (string, optional, max 60)
+- `defaultValue` (string, optional)
+- `maxLength` (number, optional, 1-280)
+- POST value: string
+
+**slider** — Numeric range.
+- `name` (string, required)
+- `min` (number, required)
+- `max` (number, required, >= min)
+- `step` (number, optional, > 0. Default: 1)
+- `defaultValue` (number, optional, between min and max)
+- `label` (string, optional, max 60)
+- `showValue` (boolean, optional): display the current value next to the label
+- POST value: number
+
+**switch** — Boolean toggle.
+- `name` (string, required)
+- `label` (string, optional, max 60)
+- `defaultChecked` (boolean, optional)
+- POST value: boolean
+
+**toggle_group** — Single or multi-select choice group.
+- `name` (string, required)
+- `options` (string[], required, 2-6 items, each max 30 chars)
+- `multiple` (boolean, optional)
+- `orientation` (optional): `"horizontal"` | `"vertical"`. Default: `"horizontal"`
+- `defaultValue` (string | string[], optional)
+- `variant` (optional): `"default"` | `"outline"`. Default: `"default"`
+- `label` (string, optional, max 60)
+- POST value: string (single) or string[] (multiple)
+
+## Actions (11 types)
+
+Bound to buttons via `on.press`:
+
+| Action | Params | Description |
+|--------|--------|-------------|
+| `submit` | `target` (URL) | POST to server, get next page |
+| `open_url` | `target` (URL) | Open external URL in browser |
+| `open_snap` | `target` (URL) | Open a snap URL inline |
+| `open_mini_app` | `target` (URL) | Open as Farcaster mini app |
+| `view_cast` | `hash` (string) | Navigate to a cast |
+| `view_profile` | `fid` (number) | Navigate to a profile |
+| `view_channel` | `channelKey` (string) | Navigate to a channel |
+| `compose_cast` | `text?`, `channelKey?`, `embeds?` | Open cast composer. Put URLs in `embeds`, not `text` |
+| `view_token` | `token` (CAIP-19) | View token in wallet |
+| `send_token` | `token`, `amount?`, `recipientFid?`, `recipientAddress?` | Send token flow |
+| `swap_token` | `sellToken?`, `buyToken?` | Swap token flow |
+
+## Authenticated requests
+
+POST requests carry a JFS envelope (JSON object **or** compact dot-separated string). `parseRequest` validates the payload and (unless `skipJFSVerification`) cryptographically verifies the JFS against an active hub signer for `user.fid`. On the server, `ctx.action.user.fid` is **always present and verified** for `type === "post"`.
+
+GET requests MAY include optional viewer identity in the `X-Snap-Payload` request header (a JFS compact string with the same shape as POST minus `inputs` and `fid`). When present and valid, `ctx.action` on GET MAY include `user`, `timestamp`, `audience`, and `surface`.
+
+`ctx.action.user` on GET is **best-effort and never guaranteed** — older or custom clients, cache layers, crawlers, and `curl` may yield an anonymous GET even for users who have POSTed to this snap before. Always render a working anonymous first load; treat viewer fields on GET as a strict enhancement. `parseRequest` (and `@farcaster/snap-hono`'s GET handler) silently fall back to anonymous `{ type: "get" }` when `X-Snap-Payload` is missing or invalid.
+
+When responses depend on viewer identity, send `Vary: Accept, X-Snap-Payload` and consider `Cache-Control: private` so caches don't serve viewer-specific bodies to other viewers (`@farcaster/snap-hono` sets `Vary` automatically).
+
+## Icon Names (34)
+
+`arrow-right`, `arrow-left`, `external-link`, `chevron-right`, `check`, `x`, `alert-triangle`, `info`, `clock`, `heart`, `message-circle`, `repeat`, `share`, `user`, `users`, `star`, `trophy`, `zap`, `flame`, `gift`, `image`, `play`, `pause`, `wallet`, `coins`, `plus`, `minus`, `refresh-cw`, `bookmark`, `thumbs-up`, `thumbs-down`, `trending-up`, `trending-down`
+
+`chevron-right`, `arrow-right`, and `external-link` are navigation/disclosure affordances — only use them when the surrounding element actually navigates (e.g. a button bound to `open_url` or `open_snap`). Never place them inside an `item`'s actions slot; `item` is not interactive.
+
+## Color Palette
+
+`gray`, `blue`, `red`, `amber`, `green`, `teal`, `purple`, `pink`
+
+Plus the special value `"accent"` which references `theme.accent`.
+
+## Package Exports
+
+```ts
+import { snapJsonRenderCatalog } from "@farcaster/snap/ui";
+import { parseRequest, verifyJFSRequestBody } from "@farcaster/snap/server";
+import { withTursoServerless, createInMemoryDataStore } from "@farcaster/snap-turso";
+```
+
+- `@farcaster/snap` — schemas, types, validation
+- `@farcaster/snap/ui` — json-render catalog, component schemas
+- `@farcaster/snap/server` — request parsing, JFS verification
+- `@farcaster/snap-hono` — Hono adapter (`registerSnapHandler`)
+- `@farcaster/snap-turso` — `withTursoServerless`, `DataStore` / `DataStoreValue`, in-memory and Turso helpers
+
+## Template Project Setup
+
+The `template/` directory is the starting point for a snap. It's an ESM project
+(`"type": "module"`) with `moduleResolution: "NodeNext"`.
+
+**ESM import rule (CRITICAL)**: all local relative imports must include the `.js`
+extension, even though the source files are `.ts`:
+
+```ts
+// ✅ correct
+import { foo } from "./foo.js";
+
+// ❌ wrong — fails `pnpm build`; on deploy every route returns 500 FUNCTION_INVOCATION_FAILED
+import { foo } from "./foo";
+```
+
+`tsx` dev accepts bare imports, so the bug only surfaces on deploy. Always run
+`pnpm build` (`tsc --noEmit`) before deploying — NodeNext makes this a build-time error.
+Bare package imports (`hono`, `@farcaster/snap`, etc.) do not need an extension.
+
+## Full Documentation
+
+https://docs.farcaster.xyz/snap

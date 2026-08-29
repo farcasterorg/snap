@@ -1,6 +1,6 @@
 {
   "name": "@farcaster/snap-turso",
-  "version": "1.0.5",
+  "version": "2.0.24",
   "description": "Turso data store adapter for Farcaster Snaps",
   "repository": {
     "type": "git",

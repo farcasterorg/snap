@@ -38,7 +38,7 @@ console.log(`compiled ${bytecode.length} bytes`);
 console.log(`bytecode_hash ${toHex(bytecodeHash(bytecode))}`);
 
 const RESPONSE = {
-  version: "1.1",
+  version: "2.1",
   theme: { accent: "purple" },
   compute: {
     bytecode: base64url,

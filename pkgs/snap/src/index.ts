@@ -4,7 +4,14 @@ export type {
 } from "@json-render/core";
 export {
   SPEC_VERSION,
+  SPEC_VERSION_1,
+  SPEC_VERSION_2,
   SPEC_VERSION_COMPUTE,
+  SPEC_VERSIONS_V2,
+  SUPPORTED_SPEC_VERSIONS,
+  isV2SpecVersion,
+  type SpecVersion,
+  SNAP_PAYLOAD_HEADER,
   MEDIA_TYPE,
   EFFECT_VALUES,
   POST_GRID_TAP_KEY,
@@ -35,6 +42,10 @@ export {
   SNAP_INPUT_KINDS,
   type SnapInputKind,
   type SnapExecutionMode,
+  MAX_ELEMENTS,
+  MAX_ROOT_CHILDREN,
+  MAX_CHILDREN,
+  MAX_DEPTH,
 } from "./constants";
 export {
   DEFAULT_THEME_ACCENT,
@@ -43,17 +54,26 @@ export {
   PALETTE_COLOR_VALUES,
   PALETTE_LIGHT_HEX,
   PALETTE_DARK_HEX,
+  isSnapHexColorString,
+  readableTextOnHex,
+  resolveSnapColorHex,
   type PaletteColor,
 } from "./colors";
 export {
   ACTION_TYPE_GET,
   ACTION_TYPE_POST,
+  ACTION_TYPE_TRANSACTION_RESULT,
   snapResponseSchema,
   snapComputeSchema,
   payloadSchema,
+  getPayloadSchema,
+  transactionResultPayloadSchema,
+  snapTransactionResultSchema,
   type SnapAction,
   type SnapCompute,
   type SnapComputeInput,
+  type SnapGetAction,
+  type SnapTransactionResultAction,
   type SnapContext,
   type SnapResponse,
   type SnapHandlerResult,
@@ -61,6 +81,10 @@ export {
   type SnapSpecInput,
   type SnapFunction,
   type SnapPayload,
+  type SnapGetPayload,
+  type SnapSendTransactionParams,
+  type SnapTransactionResult,
+  type SnapTransactionResultPayload,
 } from "./schemas";
 export { validateSnapResponse, type ValidationResult } from "./validator";
 export {
@@ -69,3 +93,4 @@ export {
   type ResolvedSprite,
 } from "./sprite-png";
 export { snapPageStructureKey } from "./page-structure-key";
+export type { SnapRenderState } from "./render-state";

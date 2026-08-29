@@ -1,9 +1,36 @@
-export const SPEC_VERSION = "1.0" as const;
-export const SPEC_VERSION_COMPUTE = "1.1" as const;
+export const SPEC_VERSION_1 = "1.0" as const;
+export const SPEC_VERSION_2 = "2.0" as const;
+/**
+ * Snap Compute (FIP-21) rides on the 2.0 element set, so a compute response is
+ * rendered by the same presenter as a 2.0 one. It carries its own version
+ * because a client that cannot execute bytecode must be able to tell before it
+ * commits to the response — it falls back to the static `ui` (§8.5) rather
+ * than silently showing a frame that will never advance.
+ */
+export const SPEC_VERSION_COMPUTE = "2.1" as const;
+export const SPEC_VERSION = SPEC_VERSION_2;
+export const SUPPORTED_SPEC_VERSIONS = [
+  SPEC_VERSION_1,
+  SPEC_VERSION_2,
+  SPEC_VERSION_COMPUTE,
+] as const;
+export type SpecVersion = (typeof SUPPORTED_SPEC_VERSIONS)[number];
+
+/** Spec versions rendered by the v2 presenter. */
+export const SPEC_VERSIONS_V2 = [
+  SPEC_VERSION_2,
+  SPEC_VERSION_COMPUTE,
+] as const;
+
+export function isV2SpecVersion(version: string): boolean {
+  return (SPEC_VERSIONS_V2 as readonly string[]).includes(version);
+}
+
+export const SNAP_PAYLOAD_HEADER = "X-Snap-Payload" as const;
 
 export const MEDIA_TYPE = "application/vnd.farcaster.snap+json" as const;
 
-export const EFFECT_VALUES = ["confetti"] as const;
+export const EFFECT_VALUES = ["confetti", "fireworks"] as const;
 
 // ─── Pixel grid ────────────────────────────────────────
 export const POST_GRID_TAP_KEY = "grid_tap" as const;
@@ -12,6 +39,15 @@ export const GRID_MAX_COLS = 32;
 export const GRID_MIN_ROWS = 2;
 export const GRID_MAX_ROWS = 16;
 export const GRID_GAP_VALUES = ["none", "sm", "md", "lg"] as const;
+export const GRID_CELL_ASPECT_RATIO_VALUES = ["auto", "square"] as const;
+export const GRID_MAX_WIDTH_VALUES = ["sm", "md", "lg"] as const;
+
+// ─── Snap structural limits ───────────────────────────
+export const MAX_ELEMENTS = 64;
+export const MAX_ROOT_CHILDREN = 7;
+export const MAX_CHILDREN = 6;
+/** Enough depth for side-by-side columns that contain labeled horizontal icon rows (pair → column → row → icon). */
+export const MAX_DEPTH = 5;
 
 // ─── Canvas ────────────────────────────────────────────
 // Canvas content carries no size caps of its own. For a compute snap the art

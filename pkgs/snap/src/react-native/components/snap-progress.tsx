@@ -1,5 +1,6 @@
 import type { ComponentRenderProps } from "@json-render/react-native";
 import { StyleSheet, Text, View } from "react-native";
+import { useSnapStackDirection } from "../stack-direction-context";
 import { useSnapPalette } from "../use-snap-palette";
 import { useSnapTheme } from "../theme";
 
@@ -12,9 +13,10 @@ export function SnapProgress({
   const max = Math.max(1, Number(props.max ?? 100));
   const percent = Math.min(100, Math.max(0, (value / max) * 100));
   const label = props.label != null ? String(props.label) : null;
+  const inHorizontalStack = useSnapStackDirection() === "horizontal";
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, inHorizontalStack ? styles.wrapRowPeer : styles.wrapCol]}>
       {label ? (
         <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
       ) : null}
@@ -26,8 +28,12 @@ export function SnapProgress({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, width: "100%", gap: 4 },
-  label: { fontSize: 13 },
+  wrap: { gap: 4 },
+  /** Vertical stacks: span card width (matches web `w-full`). */
+  wrapCol: { width: "100%" },
+  /** Horizontal row peers: share space; `width: 100%` each overflows the row. */
+  wrapRowPeer: { flex: 1, minWidth: 0 },
+  label: { fontSize: 13, lineHeight: 18 },
   track: {
     height: 10,
     borderRadius: 9999,

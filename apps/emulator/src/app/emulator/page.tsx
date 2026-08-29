@@ -95,10 +95,7 @@ export default function EmulatorPage() {
   }, [formHydrated, urlInput, fidInput]);
 
   const appendPairRequest = useCallback((request: LogPairRequest) => {
-    setLog((prev) => [
-      ...prev,
-      { id: createLogId(), request, response: null },
-    ]);
+    setLog((prev) => [...prev, { id: createLogId(), request, response: null }]);
   }, []);
 
   const completePairResponse = useCallback((response: LogPairResponse) => {
@@ -385,12 +382,7 @@ export default function EmulatorPage() {
 
         const body = await logResponseFromFetch(response);
 
-        if (
-          response.ok &&
-          body &&
-          typeof body === "object" &&
-          "snap" in body
-        ) {
+        if (response.ok && body && typeof body === "object" && "snap" in body) {
           const load = body as { snap: SnapPage };
           setSnap(load.snap);
           setCurrentSourceUrl(absoluteUrl);
@@ -618,7 +610,6 @@ export default function EmulatorPage() {
     const requestBody = {
       currentUrl: currentSourceUrl,
       target,
-      button_index: 0,
       inputs,
       fid: fidParsed,
     };
@@ -816,6 +807,9 @@ export default function EmulatorPage() {
                     open_url: (target) => {
                       if (target) window.open(target, "_blank", "noopener,noreferrer");
                     },
+                    open_snap: (target) => {
+                      window.alert(`open_snap\n\n${target}`);
+                    },
                     open_mini_app: (target) => {
                       window.alert(`open_mini_app\n\n${target}`);
                     },
@@ -827,6 +821,11 @@ export default function EmulatorPage() {
                     view_profile: (params) => {
                       window.alert(
                         `view_profile\n\n${JSON.stringify(params, null, 2)}`,
+                      );
+                    },
+                    view_channel: (params) => {
+                      window.alert(
+                        `view_channel\n\n${JSON.stringify(params, null, 2)}`,
                       );
                     },
                     compose_cast: (params) => {
@@ -848,6 +847,14 @@ export default function EmulatorPage() {
                       window.alert(
                         `swap_token\n\n${JSON.stringify(params, null, 2)}`,
                       );
+                    },
+                    send_transaction: async (params) => {
+                      console.log("send_transaction", params);
+                      await new Promise((resolve) => setTimeout(resolve, 1500));
+                      return {
+                        success: true,
+                        transactionHash: `0x${"12".repeat(32)}`,
+                      };
                     },
                   }}
                   loading={loading}

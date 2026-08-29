@@ -4,6 +4,7 @@ import {
   MEDIA_TYPE,
   type SnapFunction,
   ACTION_TYPE_GET,
+  SNAP_PAYLOAD_HEADER,
 } from "@farcaster/snap";
 import { parseRequest } from "@farcaster/snap/server";
 import { brandedFallbackHtml } from "./fallback";
@@ -29,7 +30,8 @@ export type SnapHandlerOptions = {
   path?: string;
 
   /**
-   * When true, skip JFS signature verification only. POST bodies must still be JFS-shaped JSON.
+   * When true, skip JFS signature verification only. POST bodies must still be a JFS envelope:
+   * JSON `{ header, payload, signature }` or the same compact dot-separated string as GET’s `X-Snap-Payload`.
    * When omitted, default to {@link envSkipJFSVerification}.
    */
   skipJFSVerification?: boolean;
@@ -59,7 +61,7 @@ export type SnapHandlerOptions = {
  * Register GET and POST snap handlers on `app` at `options.path` (default `/`).
  *
  * - GET  → calls `snapFn(ctx)` with `ctx.action.type === "get"` and returns the response.
- * - POST → parses the JFS-shaped JSON body; verifies it via {@link verifyJFSRequestBody} unless
+ * - POST → parses the JFS envelope (JSON object or compact string); verifies via {@link verifyJFSRequestBody} unless
  *          `skipJFSVerification` is true, then calls `snapFn(ctx)` with the parsed post action and returns the response.
  *
  * All parsing, schema validation, signature verification, and error responses
@@ -175,8 +177,26 @@ export function registerSnapHandler(
       });
     }
 
+    const skipJFSVerification =
+      options.skipJFSVerification !== undefined
+        ? options.skipJFSVerification
+        : envSkipJFSVerification();
+
+    const parsed = await parseRequest(c.req.raw, {
+      skipJFSVerification,
+      requestOrigin: snapOriginFromRequest(c.req.raw),
+    });
+
+    if (!parsed.success) {
+      const msg =
+        "message" in parsed.error
+          ? parsed.error.message
+          : "failed to parse request";
+      return c.json({ error: msg }, 400);
+    }
+
     const response = await snapFn({
-      action: { type: ACTION_TYPE_GET },
+      action: parsed.action,
       request: c.req.raw,
     });
 
@@ -193,7 +213,10 @@ export function registerSnapHandler(
         ? options.skipJFSVerification
         : envSkipJFSVerification();
 
-    const parsed = await parseRequest(raw, { skipJFSVerification });
+    const parsed = await parseRequest(raw, {
+      skipJFSVerification,
+      requestOrigin: snapOriginFromRequest(raw),
+    });
 
     if (!parsed.success) {
       const err = parsed.error;
@@ -208,8 +231,10 @@ export function registerSnapHandler(
             400,
           );
         case "replay":
+        case "origin_mismatch":
           return c.json({ error: err.message }, 400);
         case "signature":
+        case "fid_mismatch":
           return c.json({ error: err.message }, 401);
         default: {
           const _exhaustive: never = err;
@@ -256,6 +281,7 @@ function stripAuthHeaders(request: Request): Request {
   const headers = new Headers(request.headers);
   headers.delete("cookie");
   headers.delete("authorization");
+  headers.delete(SNAP_PAYLOAD_HEADER);
   return new Request(request.url, { method: request.method, headers });
 }
 
@@ -301,15 +327,19 @@ async function getFallbackHtml(
 
 function snapOriginFromRequest(request: Request): string {
   const fromEnv = process.env.SNAP_PUBLIC_BASE_URL?.trim();
-  if (fromEnv) return fromEnv.replace(/\/$/, "");
+  if (fromEnv) {
+    try {
+      return new URL(fromEnv).origin;
+    } catch {
+      return fromEnv.replace(/\/$/, "");
+    }
+  }
 
-  const proto = request.headers.get("x-forwarded-proto")?.trim() || "https";
-  const host =
-    request.headers.get("x-forwarded-host")?.trim() ||
-    request.headers.get("host")?.trim();
-  if (host) return `${proto}://${host}`.replace(/\/$/, "");
-
-  return "https://docs.farcaster.xyz/snap";
+  const url = new URL(request.url);
+  const proto =
+    request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
+  const host = request.headers.get("x-forwarded-host") ?? url.host;
+  return `${proto}://${host}`;
 }
 
 function clientWantsSnapResponse(accept: string | undefined): boolean {

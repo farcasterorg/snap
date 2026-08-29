@@ -1,6 +1,6 @@
 {
   "name": "@farcaster/snap-hono",
-  "version": "1.4.7",
+  "version": "2.1.17",
   "description": "Hono integration for Farcaster Snap servers",
   "repository": {
     "type": "git",

@@ -51,7 +51,7 @@ registerSnapHandler(
         const maxBucket = Math.max(...bucketValues);
 
         return {
-          version: "1.0",
+          version: "2.0",
           theme: { accent: "purple" },
           ui: {
             root: "page",
@@ -117,7 +117,7 @@ registerSnapHandler(
               "your-vote": {
                 type: "badge",
                 props: {
-                  content: `You placed yourself: ${posLabel} (${position}/100)`,
+                  label: `${posLabel} (${position}/100)`,
                 },
               },
               "btn-vote-again": {
@@ -137,7 +137,7 @@ registerSnapHandler(
     }
 
     return {
-      version: "1.0",
+      version: "2.0",
       theme: { accent: "purple" },
       ui: {
         root: "page",
@@ -248,9 +248,7 @@ registerSnapHandler(
           caption: {
             type: "badge",
             props: {
-              content: `$650M fund at $5.4B market cap — investors paying ${PREMIUM.toFixed(
-                1,
-              )}x NAV for pre-IPO access`,
+              label: `${PREMIUM.toFixed(1)}x NAV premium`,
             },
           },
           "btn-try-again": {
@@ -274,7 +272,7 @@ registerSnapHandler(
         }
 
         return {
-          version: "1.0",
+          version: "2.0",
           theme: { accent: "green" },
           ui: {
             root: "page",
@@ -285,7 +283,7 @@ registerSnapHandler(
     }
 
     return {
-      version: "1.0",
+      version: "2.0",
       theme: { accent: "green" },
       ui: {
         root: "page",

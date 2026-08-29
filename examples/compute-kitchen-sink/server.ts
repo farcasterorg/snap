@@ -264,7 +264,7 @@ console.log(`Compiled SnapScript to ${bytecode.length} bytes of bytecode`);
 const SNAP_MEDIA_TYPE = "application/vnd.farcaster.snap+json";
 
 const snapResponse = JSON.stringify({
-  version: "1.1",
+  version: "2.1",
   theme: { accent: "teal" },
   compute: {
     bytecode: bytecodeBase64,

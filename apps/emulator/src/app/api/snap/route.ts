@@ -132,7 +132,6 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
     currentUrl?: string;
     target?: string;
-    button_index?: number;
     inputs?: Record<string, unknown>;
     fid?: number;
   } | null;
@@ -159,8 +158,10 @@ export async function POST(request: NextRequest) {
   const payload: SnapPayload = {
     fid: userFid,
     inputs: (body.inputs ?? {}) as SnapPayload["inputs"],
-    button_index: body.button_index ?? 0,
     timestamp,
+    audience: targetUrl.origin,
+    user: { fid: userFid },
+    surface: { type: "standalone" },
   };
 
   const jfsEnvelope = {

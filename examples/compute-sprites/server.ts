@@ -73,7 +73,7 @@ const BACKDROP = backdropPng();
 console.log(`backdrop ${BACKDROP.length} bytes`);
 
 const RESPONSE = {
-  version: "1.1",
+  version: "2.1",
   theme: { accent: "teal" },
   compute: {
     bytecode: base64url,

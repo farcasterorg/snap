@@ -9,22 +9,23 @@ import {
   ArrowRight,
   Check,
   Share,
+  TrendingUp,
   Image as ImageIcon,
   Play,
 } from "lucide-react";
 
-const ACCENT = "#8B5CF6";
-const ACCENT_BG = "rgba(139, 92, 246, 0.12)";
+const ACCENT = "#907AA9";
+const ACCENT_BG = "rgba(144, 122, 169, 0.12)";
 
 const PALETTE: Record<string, string> = {
-  gray: "#8F8F8F",
-  blue: "#006BFF",
-  red: "#FC0036",
-  amber: "#FFAE00",
-  green: "#28A948",
-  teal: "#00AC96",
-  purple: "#8B5CF6",
-  pink: "#F32782",
+  gray: "#6E6A86",
+  blue: "#286983",
+  red: "#B4637A",
+  amber: "#EA9D34",
+  green: "#3E8F8F",
+  teal: "#56949F",
+  purple: "#907AA9",
+  pink: "#D7827E",
 };
 
 function resolveColor(color?: string): string {
@@ -161,7 +162,10 @@ function InputPreview({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {label && (
-        <label htmlFor={id} style={{ fontSize: 13, fontWeight: 500, color: "var(--text-secondary)" }}>
+        <label
+          htmlFor={id}
+          style={{ fontSize: 13, fontWeight: 500, color: "var(--text-secondary)" }}
+        >
           {label}
         </label>
       )}
@@ -199,7 +203,14 @@ function SliderPreview({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       {label && (
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            fontSize: 13,
+            color: "var(--text-secondary)",
+          }}
+        >
           <span style={{ fontWeight: 500 }}>{label}</span>
           <span>{val}</span>
         </div>
@@ -238,8 +249,12 @@ function SwitchPreview({
 }) {
   const [on, setOn] = useState(defaultChecked);
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      {label && <span style={{ fontSize: 14, color: "var(--text-primary)" }}>{label}</span>}
+    <div
+      style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
+    >
+      {label && (
+        <span style={{ fontSize: 14, color: "var(--text-primary)" }}>{label}</span>
+      )}
       <button
         type="button"
         role="switch"
@@ -402,6 +417,7 @@ function ImagePreview({ aspect = "16:9" }: { aspect?: string }) {
     "16:9": 9 / 16,
     "4:3": 3 / 4,
     "9:16": 16 / 9,
+    "4:1": 1 / 4,
   };
   const ratio = ratioMap[aspect] ?? 9 / 16;
   return (
@@ -427,6 +443,41 @@ function ImagePreview({ aspect = "16:9" }: { aspect?: string }) {
       >
         <ImageIcon size={32} strokeWidth={1.5} />
       </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          padding: "28px 12px 10px",
+          color: "#fff",
+          background: "linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0))",
+        }}
+      >
+        <div style={{ fontSize: 13, lineHeight: "18px", fontWeight: 700 }}>
+          Trending now
+        </div>
+        <div style={{ fontSize: 12, lineHeight: "16px", opacity: 0.85 }}>
+          Compact image overlay
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TrendingMedia() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 28,
+        height: 28,
+        color: resolveColor("green"),
+      }}
+    >
+      <TrendingUp size={20} />
     </div>
   );
 }
@@ -434,18 +485,32 @@ function ImagePreview({ aspect = "16:9" }: { aspect?: string }) {
 function ItemPreview({
   title = "Item title",
   description,
+  media,
   children,
 }: {
   title?: string;
   description?: string;
+  media?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 12,
+      }}
+    >
+      {media && <div style={{ flexShrink: 0 }}>{media}</div>}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)" }}>{title}</div>
+        <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)" }}>
+          {title}
+        </div>
         {description && (
-          <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>{description}</div>
+          <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
+            {description}
+          </div>
         )}
       </div>
       {children && <div style={{ flexShrink: 0 }}>{children}</div>}
@@ -525,6 +590,79 @@ function StackPreview() {
   );
 }
 
+function PaginatorPreview() {
+  const [page, setPage] = useState(0);
+  const pages = ["Step 1", "Step 2", "Step 3"];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div
+        style={{
+          minHeight: 64,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 8,
+          background: "var(--bg-hover)",
+          color: "var(--text-primary)",
+          fontSize: 14,
+          fontWeight: 600,
+        }}
+      >
+        {pages[page]}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={page === 0}
+          onClick={() => setPage((value) => Math.max(value - 1, 0))}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 6,
+            border: "1px solid var(--border)",
+            background: "var(--bg-surface)",
+            color: "var(--text-primary)",
+            opacity: page === 0 ? 0.35 : 1,
+          }}
+        >
+          ‹
+        </button>
+        <div style={{ display: "flex", gap: 6 }}>
+          {pages.map((_, index) => (
+            <span
+              key={index}
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                background: index === page ? ACCENT : "var(--border)",
+              }}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={page === pages.length - 1}
+          onClick={() => setPage((value) => Math.min(value + 1, pages.length - 1))}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 6,
+            border: "1px solid var(--border)",
+            background: "var(--bg-surface)",
+            color: "var(--text-primary)",
+            opacity: page === pages.length - 1 ? 0.35 : 1,
+          }}
+        >
+          ›
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type ElementType =
   | "badge"
   | "canvas"
@@ -533,6 +671,7 @@ type ElementType =
   | "image"
   | "item"
   | "item_group"
+  | "paginator"
   | "progress"
   | "separator"
   | "stack"
@@ -683,24 +822,34 @@ export default function ElementPreview({
       case "item":
         return (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <ItemPreview title="Engagement Score" description="Based on 24h activity">
+            <ItemPreview
+              title="Engagement Score"
+              description="Based on 24h activity"
+              media={<TrendingMedia />}
+            >
               <BadgePreview label="92" color="green" />
             </ItemPreview>
-            <ItemPreview title="Settings">
-              <ChevronRight size={16} color="var(--text-muted)" />
+            <ItemPreview title="Share this Snap" description="Pre-fill the composer">
+              <ButtonPreview label="Share" variant="secondary" icon="share" />
             </ItemPreview>
           </div>
         );
       case "item_group":
         return <ItemGroupPreview />;
+      case "paginator":
+        return <PaginatorPreview />;
       case "progress":
         return <ProgressPreview value={65} max={100} label="Upload progress" />;
       case "separator":
         return (
           <div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 6 }}>Section A</div>
+            <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 6 }}>
+              Section A
+            </div>
             <SeparatorPreview />
-            <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 6 }}>Section B</div>
+            <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 6 }}>
+              Section B
+            </div>
           </div>
         );
       case "stack":
@@ -715,7 +864,9 @@ export default function ElementPreview({
       case "input":
         return <InputPreview label="Email" placeholder="you@example.com" />;
       case "slider":
-        return <SliderPreview label="Rating (1-10)" min={1} max={10} defaultValue={7} />;
+        return (
+          <SliderPreview label="Rating (1-10)" min={1} max={10} defaultValue={7} />
+        );
       case "switch":
         return <SwitchPreview label="Enable notifications" />;
       case "toggle_group":

@@ -1,17 +1,19 @@
 import { Hono } from "hono";
 import { registerSnapHandler } from "@farcaster/snap-hono";
-import type { SnapHandlerResult } from "@farcaster/snap";
+import type { SnapAction, SnapHandlerResult } from "@farcaster/snap";
 
 const MENU_NAME = "action_type" as const;
 const OPT_CAST = "Cast";
 const OPT_PROFILE = "Profile";
 const OPT_TOKEN = "Token";
 const OPT_SEND = "Send/Swap";
+const OPT_TRANSACTION = "Transaction";
 
 const USDC_BASE = "eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const CBETH_BASE = "eip155:8453/erc20:0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEC22";
 const CAST_HASH = "0x6cbdadf3f5cac3adfbce034145e4f035a37b7600";
 const PROFILE_FID = 194;
+const CHANNEL_KEY = "fc-devs";
 const MINI_APP_URL = "https://ai.neynar.com";
 const SEND_RECIPIENT_FID = 191;
 
@@ -84,6 +86,7 @@ registerSnapHandler(app, async (ctx) => {
     if (selected === OPT_PROFILE) return profilePage(base);
     if (selected === OPT_TOKEN) return tokenPage(base);
     if (selected === OPT_SEND) return sendSwapPage(base);
+    if (selected === OPT_TRANSACTION) return transactionPage(base);
   }
   return homePage(base);
 }, { path: "/" });
@@ -92,13 +95,14 @@ registerSnapHandler(app, async (ctx) => castPage(snapBaseUrl(ctx.request)), { pa
 registerSnapHandler(app, async (ctx) => profilePage(snapBaseUrl(ctx.request)), { path: "/profile" });
 registerSnapHandler(app, async (ctx) => tokenPage(snapBaseUrl(ctx.request)), { path: "/token" });
 registerSnapHandler(app, async (ctx) => sendSwapPage(snapBaseUrl(ctx.request)), { path: "/send-swap" });
+registerSnapHandler(app, async (ctx) => transactionPage(snapBaseUrl(ctx.request), ctx.action), { path: "/transaction" });
 
 export default app;
 
 function homePage(base: string): SnapHandlerResult {
   id = 0;
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "purple" },
     ui: {
       root: "page",
@@ -117,7 +121,7 @@ function homePage(base: string): SnapHandlerResult {
           props: {
             name: MENU_NAME,
             label: "Category",
-            options: [OPT_CAST, OPT_PROFILE, OPT_TOKEN, OPT_SEND],
+            options: [OPT_CAST, OPT_PROFILE, OPT_TOKEN, OPT_SEND, OPT_TRANSACTION],
           },
         },
         sep: { type: "separator", props: {} },
@@ -141,11 +145,84 @@ function homePage(base: string): SnapHandlerResult {
   };
 }
 
+function transactionPage(
+  base: string,
+  action?: SnapAction,
+): SnapHandlerResult {
+  id = 0;
+  const { id: navId, elements: navEls } = navRow(base);
+  const isTransactionResult = action?.type === "transaction_result";
+  const result = isTransactionResult ? action.transaction.result : undefined;
+  const statusText = result
+    ? result.success
+      ? `Transaction callback received: ${result.transactionHash}`
+      : `Transaction failed: ${result.reason}${result.message ? ` (${result.message})` : ""}`
+    : "Click the button in the local emulator to see pending state and a fake transaction result callback.";
+
+  return {
+    version: "2.0",
+    theme: { accent: "teal" },
+    ui: {
+      root: "page",
+      state: {
+        actions: {
+          mint: {
+            pending: false,
+          },
+        },
+      },
+      elements: {
+        page: {
+          type: "stack",
+          props: {},
+          children: ["title", "desc", "status", "sep", "mint_btn", navId],
+        },
+        title: { type: "text", props: { content: "Transaction Activity", size: "md", weight: "bold" } },
+        desc: {
+          type: "text",
+          props: {
+            content:
+              "This button binds disabled to /actions/mint/pending and uses activityKey: mint.",
+            size: "sm",
+          },
+        },
+        status: {
+          type: "text",
+          props: { content: statusText, size: "sm" },
+        },
+        sep: { type: "separator", props: {} },
+        mint_btn: {
+          type: "button",
+          props: {
+            label: "Mint Test",
+            variant: "primary",
+            icon: "wallet",
+            disabled: { $bindState: "/actions/mint/pending" },
+          },
+          on: {
+            press: {
+              action: "send_transaction",
+              params: {
+                activityKey: "mint",
+                chainId: "8453",
+                to: "0x0000000000000000000000000000000000000001",
+                data: "0x",
+                value: "0x0",
+              },
+            },
+          },
+        },
+        ...navEls,
+      },
+    },
+  };
+}
+
 function castPage(base: string): SnapHandlerResult {
   id = 0;
   const { id: navId, elements: navEls } = navRow(base);
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "blue" },
     ui: {
       root: "page",
@@ -154,7 +231,7 @@ function castPage(base: string): SnapHandlerResult {
         title: { type: "text", props: { content: "Cast Actions", size: "md", weight: "bold" } },
         desc: {
           type: "text",
-          props: { content: "View a specific cast, or compose a new one with pre-filled text.", size: "sm" },
+          props: { content: "View a cast or channel, or compose a new cast with pre-filled text.", size: "sm" },
         },
         hash_badge: {
           type: "badge",
@@ -164,12 +241,17 @@ function castPage(base: string): SnapHandlerResult {
         btn_row: {
           type: "stack",
           props: { direction: "horizontal", gap: "sm" },
-          children: ["view_cast_btn", "compose_btn"],
+          children: ["view_cast_btn", "view_channel_btn", "compose_btn"],
         },
         view_cast_btn: {
           type: "button",
           props: { label: "View Cast", variant: "primary", icon: "message-circle" },
           on: { press: { action: "view_cast", params: { hash: CAST_HASH } } },
+        },
+        view_channel_btn: {
+          type: "button",
+          props: { label: "View Channel", icon: "users" },
+          on: { press: { action: "view_channel", params: { channelKey: CHANNEL_KEY } } },
         },
         compose_btn: {
           type: "button",
@@ -191,7 +273,7 @@ function profilePage(base: string): SnapHandlerResult {
   id = 0;
   const { id: navId, elements: navEls } = navRow(base);
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "green" },
     ui: {
       root: "page",
@@ -235,7 +317,7 @@ function tokenPage(base: string): SnapHandlerResult {
   id = 0;
   const { id: navId, elements: navEls } = navRow(base);
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "amber" },
     ui: {
       root: "page",
@@ -294,7 +376,7 @@ function sendSwapPage(base: string): SnapHandlerResult {
   id = 0;
   const { id: navId, elements: navEls } = navRow(base);
   return {
-    version: "1.0",
+    version: "2.0",
     theme: { accent: "teal" },
     ui: {
       root: "page",

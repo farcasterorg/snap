@@ -1,0 +1,110 @@
+# Constraints
+
+Component-level constraints enforced by the json-render catalog. Violating these causes
+validation to fail and the snap to not render.
+
+## Component Constraints
+
+| Component      | Prop           | Constraint                            |
+| -------------- | -------------- | ------------------------------------- |
+| `badge`        | `label`        | Min 1, max 30 chars                   |
+| `button`       | `label`        | Min 1, max 30 chars                   |
+| `item`         | `title`        | Min 1, max 100 chars                  |
+| `item`         | `description`  | Max 160 chars                         |
+| `item`         | `media.url`    | HTTPS URL                             |
+| `item`         | `media.alt`    | Max 120 chars                         |
+| `progress`     | `value`        | Finite number, 0 to `max`             |
+| `progress`     | `max`          | Finite number > 0                     |
+| `progress`     | `label`        | Max 60 chars                          |
+| `text`         | `content`      | Min 1, max 320 chars                  |
+| `text`         | `maxLines`     | 1 to 6                                |
+| `input`        | `name`         | Min 1 char                            |
+| `input`        | `maxLength`    | 1 to 280                              |
+| `input`        | `label`        | Max 60 chars                          |
+| `input`        | `placeholder`  | Max 60 chars                          |
+| `slider`       | `min`          | Must be ≤ `max`                       |
+| `slider`       | `max`          | Must be ≥ `min`                       |
+| `slider`       | `step`         | Finite number > 0                     |
+| `slider`       | `defaultValue` | Must be between `min` and `max`       |
+| `slider`       | `label`        | Max 60 chars                          |
+| `switch`       | `name`         | Min 1 char                            |
+| `switch`       | `label`        | Max 60 chars                          |
+| `toggle_group` | `options`      | Min 2, max 6 items. Each max 30 chars |
+| `toggle_group` | `label`        | Max 60 chars                          |
+| `image`        | `url`          | HTTPS URL                             |
+| `image`        | `title`        | Max 80 chars                          |
+| `image`        | `subtitle`     | Max 120 chars                         |
+| `bar_chart`    | `bars`         | Min 1, max 6 items                    |
+| `bar_chart`    | `bars[].label` | Min 1, max 40 chars                   |
+| `bar_chart`    | `bars[].value` | Must not exceed `max` (if set)        |
+| `cell_grid`    | `cols`         | 2 to 32                               |
+| `cell_grid`    | `rows`         | 2 to 16                               |
+| `cell_grid`    | `cells[].row`  | 0 to `rows - 1`                       |
+| `cell_grid`    | `cells[].col`  | 0 to `cols - 1`                       |
+| `cell_grid`    | `cells[].color`| Palette color name or `#rrggbb` hex   |
+| `cell_grid`    | `cells[].textColor`| Palette color name or `#rrggbb` hex   |
+| `cell_grid`    | `cellAspectRatio` | `"auto"` or `"square"`             |
+| `cell_grid`    | `rowHeight`    | 8 to 64                               |
+| `cell_grid`    | `maxWidth`     | `"sm"`, `"md"`, or `"lg"`             |
+| `canvas`       | `width` `height` | Positive integer; unbounded above  |
+| `canvas`       | `ops[].color`  | Must be a named palette color         |
+| `canvas`       | coordinates    | Must be finite; may fall outside the surface |
+| `canvas`       | `ops[].w` `h` `r` | Must be non-negative               |
+| `canvas`       | `ops[].points` | Even count, at least 3 vertices       |
+| `canvas`       | `ops[].name`   | Must name a declared sprite           |
+| `canvas`       | `sprites[].palette` | 1 to 255 literal `#rrggbb` colors; index 0 is transparent |
+| `canvas`       | `sprites[].pixels`  | Hex indices; `w * h` of them, doubled once the palette exceeds 15 |
+
+Canvas content — op count, text length, polygon vertices, control count, sprite
+count and size — carries no caps of its own, and neither does the coordinate
+space. For a compute snap the art and the code that draws it are constants and
+instructions in the bytecode, already bounded by the 64 KiB constant pool and the
+256 KiB module. For a plain snap it is part of a response the client bounds. A
+second, canvas-specific limit would only be a worse proxy for those, and the
+trade between many small sprites and a few large ones belongs to the author.
+
+A server rendering a share image fetches at most 1 MiB per remote image, whether
+that is an `image` element or a canvas's remote sprite.
+
+## Structural Constraints
+
+Snap UI trees are limited to prevent endlessly tall or overly complex snaps from
+rendering in clients.
+
+| Constraint           | Limit                                                             |
+| -------------------- | ----------------------------------------------------------------- |
+| Total elements       | Max **64** elements in `ui.elements`                              |
+| Root children        | Max **7** children on the root element                            |
+| Children per element | Max **6** children per non-root container (`stack`, `item_group`); `paginator` pages are exempt |
+| Paginators           | Max **1** `paginator` per snap                                    |
+| Nesting depth        | Max **5** levels from root to deepest leaf                        |
+
+Exceeding any of these limits causes validation to fail and the snap to not render.
+
+## Response Constraints
+
+| Constraint            | Limit                                              |
+| --------------------- | -------------------------------------------------- |
+| `version`             | Must be `"2.0"`                                    |
+| `theme.accent`        | Must be a named palette color                      |
+| `ui.root`             | Must be an ID present in `ui.elements`             |
+| `submit` target URL   | HTTPS in production; http://localhost valid in dev |
+| POST response timeout | 5 seconds                                          |
+
+## Validation
+
+Schema validation runs at render time. If the snap response fails validation, the snap
+does not render — the cast falls back to showing the URL as plain text.
+
+### URL Validation
+
+For `image.url`, `item.media.url`, and `submit`, `open_url`, and `open_mini_app`
+action targets, URLs must use **HTTPS** in production. As an exception for local
+development and emulators, **`http://` is allowed** when the host is loopback only:
+`localhost`, `127.0.0.1`, or IPv6 loopback (`[::1]` / `::1`). Non-loopback HTTP
+targets are invalid.
+
+No `javascript:` URIs.
+
+Dynamic action targets are resolved by the client before the action runs. The resolved
+URL must pass the same URL rules before the client opens it.

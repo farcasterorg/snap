@@ -9,10 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@farcaster/snap": "*",
-    "@farcaster/snap-hono": "*",
-    "@farcaster/snap-turso": "*",
-    "@hono/node-server": "^1.0.0",
+    "@farcaster/snap": "^2.0.1",
+    "@farcaster/snap-hono": "^2.0.1",
+    "@farcaster/snap-turso": "^2.0.1",
+    "@hono/node-server": "^1.19.13",
     "@noble/curves": "^2.0.0",
     "hono": "^4.0.0",
     "zod": "^4.0.0"

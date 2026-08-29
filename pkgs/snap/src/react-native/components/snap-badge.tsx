@@ -13,7 +13,7 @@ export function SnapBadge({
   const iconName = props.icon ? String(props.icon) : undefined;
   const isAccent = !color || color === "accent";
   const resolvedColor = isAccent ? accentHex : hex(color);
-  const isFilled = variant === "default";
+  const isFilled = variant !== "outline";
 
   const Icon = iconName ? ICON_MAP[iconName] : undefined;
 
@@ -22,17 +22,17 @@ export function SnapBadge({
       style={[
         styles.badge,
         isFilled
-          ? { backgroundColor: resolvedColor, borderColor: resolvedColor }
+          ? { backgroundColor: resolvedColor + "20", borderColor: "transparent" }
           : { borderColor: resolvedColor },
       ]}
     >
       {Icon && (
-        <Icon size={12} color={isFilled ? "#fff" : resolvedColor} />
+        <Icon size={12} color={resolvedColor} />
       )}
       <Text
         style={[
           styles.label,
-          { color: isFilled ? "#fff" : resolvedColor },
+          { color: resolvedColor },
         ]}
       >
         {label}
@@ -54,6 +54,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "500",
   },
 });

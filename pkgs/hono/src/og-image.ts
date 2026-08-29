@@ -3,6 +3,7 @@ import {
   DEFAULT_THEME_ACCENT,
   PALETTE_LIGHT_HEX,
   SNAP_REMOTE_IMAGE_MAX_BYTES,
+  resolveSnapColorHex,
   resolveSprites,
 } from "@farcaster/snap";
 import satori from "satori";
@@ -255,8 +256,7 @@ function accentHex(accent: string | undefined): string {
 }
 
 function colorHex(color: string | undefined, accent: string): string {
-  if (!color || color === "accent") return accent;
-  return PALETTE_LIGHT_HEX[color as keyof typeof PALETTE_LIGHT_HEX] ?? accent;
+  return resolveSnapColorHex(color, { accentHex: accent, appearance: "light" });
 }
 
 function mapText(el: El): VNode {
@@ -723,6 +723,8 @@ function mapCellGrid(el: El, accent: string): VNode {
   const gapMap: Record<string, number> = { none: 0, sm: 1, md: 2, lg: 4 };
   const gapPx = gapMap[gap] ?? 1;
   const cellW = Math.floor((OG_CARD_INNER_WIDTH_PX - (cols - 1) * gapPx) / cols);
+  const squareCells = el.cellAspectRatio === "square";
+  const rowHeight = typeof el.rowHeight === "number" ? el.rowHeight : 28;
 
   const cellMap = new Map<string, { color?: string; content?: string }>();
   for (const c of cells) {
@@ -738,7 +740,7 @@ function mapCellGrid(el: El, accent: string): VNode {
       cellNodes.push(
         h("div", {
           display: "flex", alignItems: "center", justifyContent: "center",
-          width: cellW, height: cellW > 28 ? 28 : cellW, borderRadius: 4,
+          width: cellW, height: squareCells ? cellW : Math.min(rowHeight, cellW), borderRadius: 4,
           backgroundColor: bg, border: "1px solid #E5E7EB",
           fontSize: 10, fontWeight: 600, color: "#374151",
         }, cell?.content ?? ""),
@@ -991,11 +993,19 @@ function estimateElementHeight(el: El, imageMap: Map<string, string>): number {
       return Math.round((OG_CARD_INNER_WIDTH_PX / w) * hgt);
     }
     case "cell_grid": {
+      const cols = Number(el.cols ?? 2);
       const rows = Number(el.rows ?? 2);
       const gap = String(el.gap ?? "sm");
       const gapMap: Record<string, number> = { none: 0, sm: 1, md: 2, lg: 4 };
-  const gapPx = gapMap[gap] ?? 1;
-      return rows * 28 + (rows - 1) * gapPx;
+      const gapPx = gapMap[gap] ?? 1;
+      const cellW = Math.floor((OG_CARD_INNER_WIDTH_PX - (cols - 1) * gapPx) / cols);
+      const rowHeight =
+        el.cellAspectRatio === "square"
+          ? cellW
+          : typeof el.rowHeight === "number"
+            ? Math.min(el.rowHeight, cellW)
+            : Math.min(28, cellW);
+      return rows * rowHeight + (rows - 1) * gapPx;
     }
     case "group": {
       const children = (el.children as El[]) ?? [];

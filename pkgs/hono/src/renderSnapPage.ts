@@ -8,6 +8,7 @@ import {
   DEFAULT_THEME_ACCENT,
   PALETTE_LIGHT_HEX,
   PALETTE_COLOR_ACCENT,
+  resolveSnapColorHex,
   resolveSprites,
 } from "@farcaster/snap";
 
@@ -131,8 +132,7 @@ function accentHex(accent: PaletteColor | undefined): string {
 }
 
 function colorHex(color: string | undefined, accent: string): string {
-  if (!color || color === PALETTE_COLOR_ACCENT) return accent;
-  return (PALETTE_LIGHT_HEX as Record<string, string>)[color] ?? accent;
+  return resolveSnapColorHex(color, { accentHex: accent, appearance: "light" });
 }
 
 /** Readable foreground for a hex background (YIQ contrast check). */
@@ -396,8 +396,8 @@ function renderElement(key: string, spec: SnapSpec, accent: string): string {
       const gapVal =
         gapMap[String(p.gap ?? "md")] ?? (isHorizontal ? "8px" : "16px");
       const dir = isHorizontal ? "row" : "column";
-      const wrap = isHorizontal ? "flex-wrap:wrap;" : "";
-      const align = isHorizontal ? "align-items:center;" : "";
+      const wrapStyle = isHorizontal ? "flex-wrap:nowrap;" : "";
+      const alignItems = isHorizontal ? "align-items:stretch;" : "";
       const justifyMap: Record<string, string> = {
         start: "flex-start",
         center: "center",
@@ -407,7 +407,7 @@ function renderElement(key: string, spec: SnapSpec, accent: string): string {
       };
       const jc = p.justify ? justifyMap[String(p.justify)] : undefined;
       const childIds = el.children ?? [];
-      let html = `<div style="display:flex;width:100%;flex-direction:${dir};gap:${gapVal};${wrap}${align}${
+      let html = `<div style="display:flex;width:100%;min-width:0;box-sizing:border-box;flex-direction:${dir};gap:${gapVal};${wrapStyle}${alignItems}${
         jc ? `justify-content:${jc};` : ""
       }">`;
       for (const childKey of childIds) {
@@ -460,6 +460,8 @@ function renderElement(key: string, spec: SnapSpec, accent: string): string {
       const gap = String(p.gap ?? "sm");
       const gapMap: Record<string, number> = { none: 0, sm: 1, md: 2, lg: 4 };
       const gapPx = gapMap[gap] ?? 1;
+      const squareCells = p.cellAspectRatio === "square";
+      const rowHeight = typeof p.rowHeight === "number" ? p.rowHeight : 28;
       const cellMap = new Map<string, { color?: string; content?: string }>();
       for (const c of cells) {
         cellMap.set(`${Number(c.row ?? 0)},${Number(c.col ?? 0)}`, {
@@ -473,7 +475,8 @@ function renderElement(key: string, spec: SnapSpec, accent: string): string {
           const cell = cellMap.get(`${r},${c}`);
           const bg = cell?.color ? colorHex(cell.color, accent) : "transparent";
           const content = cell?.content ? esc(cell.content) : "";
-          html += `<div style="min-height:28px;border:1px solid #E5E7EB;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#374151;background:${bg}">${content}</div>`;
+          const sizeStyle = squareCells ? "aspect-ratio:1/1;" : `min-height:${rowHeight}px;`;
+          html += `<div style="${sizeStyle}border:1px solid #E5E7EB;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#374151;background:${bg}">${content}</div>`;
         }
       }
       html += `</div>`;

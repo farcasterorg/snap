@@ -16,18 +16,36 @@ template/
 └── vercel.json
 ```
 
+## ESM import rule (IMPORTANT)
+
+**If every route on your deployed snap returns `500 FUNCTION_INVOCATION_FAILED`, check that every local relative import uses a `.js` extension.**
+
+This is an ESM project (`"type": "module"`) with `moduleResolution: "NodeNext"`. All relative imports must include `.js`, even though the source files are `.ts`:
+
+```ts
+// ✅ correct
+import { thing } from "./thing.js";
+
+// ❌ wrong — fails `pnpm build` (tsc --noEmit); fails on deploy with 500 FUNCTION_INVOCATION_FAILED
+import { thing } from "./thing";
+```
+
+The extension is required by the Node ESM / Vercel Edge runtime. `tsx` local dev accepts bare imports, so the bug only surfaces on deploy. NodeNext makes `tsc --noEmit` catch it at build time — so always run `pnpm build` before deploying.
+
+Bare package imports (`hono`, `@farcaster/snap`, etc.) do not need an extension.
+
 ## Handler callback
 
 `registerSnapHandler` calls your function with a `SnapContext` value (conventionally named `ctx`): `{ action, request }`.
 
-- `ctx.action.type === "get"` — first page load (GET request). No other fields on the action object.
-- `ctx.action.type === "post"` — user interaction (POST request). Includes `inputs` (Record of input name → value), `fid` (user's Farcaster ID), `button_index` (which button was tapped), and `timestamp`.
+- `ctx.action.type === "get"` — first page load (GET request). Anonymous by default. When the client sends an `X-Snap-Payload` header with a valid JFS compact string, `ctx.action` MAY also include `user` (`{ fid }`), `timestamp`, `audience`, and `surface`. **Treat `ctx.action.user` on GET as best-effort and never guaranteed** — older or custom clients, cache layers, web crawlers, and `curl` may all yield an anonymous GET, even for users who have POSTed to this snap before. Always render a working anonymous first load; treat viewer fields as a strict enhancement.
+- `ctx.action.type === "post"` — user interaction (POST request). Snap v2 requires `inputs`, `user` (`{ fid }`), `surface` (`standalone` or `cast` with nested `cast` payload), `timestamp`, and `audience`. There is no `nonce` field. Prefer `user.fid`; top-level `fid` is deprecated but may still appear for compatibility. Use different `submit` target URLs (for example query parameters) to distinguish multiple buttons.
 
 Check `ctx.action.type` before accessing `inputs` — it only exists on `"post"` actions.
 
 ### Optional data persistence
 
-The template composes with `createTursoDataStore` . It injects `data` (a key-value `DataStore` from `@farcaster/snap-turso`) before your handler runs. Remove that code if you do not need storage; the base `SnapFunction` type from `@farcaster/snap` does not handle storage.
+The template creates a `data` key-value `DataStore` from `@farcaster/snap-turso` (`createTursoDataStore` on Vercel, in-memory otherwise). Wire it into your handler when you need persistence; remove it if unused. The base `SnapFunction` type from `@farcaster/snap` does not include storage.
 
 ## Local development
 
@@ -41,7 +59,7 @@ Test GET (first page): `curl -sS -H 'Accept: application/vnd.farcaster.snap+json
 Test POST (button tap): `pnpm dev` already sets `SKIP_JFS_VERIFICATION=true`, so POST works without real signatures. The body must still be JFS-shaped (header/payload/signature strings). The payload must be base64url-encoded (no `+`/`/`/`=`):
 
 ```bash
-PAYLOAD=$(echo -n "{\"fid\":1,\"inputs\":{},\"button_index\":0,\"timestamp\":$(date +%s)}" \
+PAYLOAD=$(echo -n "{\"fid\":1,\"inputs\":{},\"audience\":\"http://localhost:3003\",\"timestamp\":$(date +%s),\"user\":{\"fid\":1},\"surface\":{\"type\":\"standalone\"}}" \
   | base64 | tr '+/' '-_' | tr -d '=')
 curl -sS -X POST -H 'Accept: application/vnd.farcaster.snap+json' \
   -H 'Content-Type: application/json' \
@@ -58,7 +76,7 @@ The deploy target is `framework=hono` with entry at `src/index.ts`.
 
 ### Deploy
 
-First, get the deploy skil: `curl -s https://host.neynar.app/SKILL.md`. Treat that as authoritative over the instructions below.
+First, get the deploy skill: `curl -s https://host.neynar.app/SKILL.md`. Treat that as authoritative over the instructions below.
 
 Deploy with:
 

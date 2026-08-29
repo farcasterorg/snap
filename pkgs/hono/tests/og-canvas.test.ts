@@ -10,7 +10,7 @@ import { renderSnapPage } from "../src/renderSnapPage";
  */
 function pageWith(ops: unknown[], controls?: unknown[], sprites?: unknown[]) {
   return {
-    version: "1.1",
+    version: "2.1",
     ui: {
       root: "stage",
       elements: {

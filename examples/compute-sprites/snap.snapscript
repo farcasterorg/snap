@@ -1,0 +1,427 @@
+// Sprites — pixel art carried inside the snap, and one image fetched from a URL.
+//
+// The companion to `compute-asteroids`, which draws everything as vector
+// polygons. This one draws raster sprites instead, and shows the three things
+// polygons cannot do: frame animation, mirroring, and full-colour artwork.
+//
+// The art is declared once in `@ui_scene`. It rides in the scene, not in the
+// per-tick delta, so a frame costs a name and a position per sprite rather than
+// the pixels again.
+
+struct Coin {
+  f32 x
+  f32 y
+  i32 alive
+}
+
+struct Bug {
+  f32 x
+  f32 y
+  f32 vx
+  f32 vy
+}
+
+session var coins: array<Coin> = heap Coin[12]
+session var bugs: array<Bug> = heap Bug[3]
+
+session var px = 160.0
+session var py = 120.0
+session var facing_left = 0
+session var moving = 0
+session var dash_cool = 0.0
+session var hurt = 0.0
+
+session var move_x = 0.0
+session var move_y = 0.0
+session var dashing = 0
+session var dash_armed = 1
+
+session var score = 0
+session var best = 0
+session var collected = 0
+
+fn W() -> f64 { 320.0 }
+fn H() -> f64 { 240.0 }
+fn COIN_CAP() -> i64 { 12 }
+fn BUG_CAP() -> i64 { 3 }
+fn WALK_SPEED() -> f64 { 78.0 }
+fn DASH_SPEED() -> f64 { 210.0 }
+fn DASH_COOLDOWN() -> f64 { 0.75 }
+
+// Decode a §6.4 axis event: a little-endian i16 in units of 1/32768.
+fn axis(v: bytes) -> f64 {
+  var raw = v[0] + v[1] * 256
+  if raw >= 32768 {
+    raw = raw - 65536
+  }
+  return to_f64(raw) / 32768.0
+}
+
+fn clamp_x(v: f64) -> f64 {
+  if v < 14.0 { return 14.0 }
+  if v > W() - 14.0 { return W() - 14.0 }
+  return v
+}
+
+fn clamp_y(v: f64) -> f64 {
+  if v < 14.0 { return 14.0 }
+  if v > H() - 14.0 { return H() - 14.0 }
+  return v
+}
+
+// Scatter every coin to a fresh deterministic position.
+fn scatter(domain: string) {
+  let seed = @session_seed(domain)
+  var i = 0
+  while i < COIN_CAP() {
+    let a = seed[(i * 2) % 32]
+    let b = seed[(i * 2 + 1) % 32]
+    coins[i].x = 20.0 + to_f64(a) / 255.0 * (W() - 40.0)
+    coins[i].y = 20.0 + to_f64(b) / 255.0 * (H() - 40.0)
+    coins[i].alive = 1
+    i = i + 1
+  }
+  return null
+}
+
+export fn init() {
+  best = @state_get("best") ?? 0
+  scatter("coins")
+
+  let seed = @session_seed("bugs")
+  var i = 0
+  while i < BUG_CAP() {
+    let a = seed[i * 4]
+    let b = seed[i * 4 + 1]
+    bugs[i].x = 20.0 + to_f64(a) / 255.0 * (W() - 40.0)
+    bugs[i].y = 20.0 + to_f64(b) / 255.0 * (H() - 40.0)
+    bugs[i].vx = 0.0
+    bugs[i].vy = 0.0
+    i = i + 1
+  }
+
+  @ui_scene({
+    "root": "stage",
+    "elements": {
+      "stage": {
+        "type": "stack",
+        "props": { "direction": "vertical", "gap": "sm" },
+        "children": ["field", "readout"]
+      },
+      "field": {
+        "type": "canvas",
+        "props": {
+          "width": 320, "height": 240, "background": "gray", "ops": [],
+          // Declared once. Each tick's delta replaces only `ops`, so the art
+          // crosses the wire a single time no matter how long the session runs.
+          //
+          // Pixels are one hex digit each: 0 is transparent, 1..n index the
+          // sprite's own palette. Written a row per line, the art is legible in
+          // the source — which is the point of an indexed format over base64.
+          "sprites": [
+            {
+              "name": "walk0", "w": 12, "h": 12,
+              "palette": ["#8B5CF6", "#FFAE00", "#00AC96", "#8F8F8F"],
+              "pixels":
+                "000011110000" +
+                "000111111000" +
+                "001111111100" +
+                "001122221100" +
+                "001222222100" +
+                "001222222100" +
+                "000133331000" +
+                "001333333100" +
+                "001333333100" +
+                "000333333000" +
+                "000440044000" +
+                "004400004400"
+            },
+            {
+              "name": "walk1", "w": 12, "h": 12,
+              "palette": ["#8B5CF6", "#FFAE00", "#00AC96", "#8F8F8F"],
+              "pixels":
+                "000011110000" +
+                "000111111000" +
+                "001111111100" +
+                "001122221100" +
+                "001222222100" +
+                "001222222100" +
+                "000133331000" +
+                "001333333100" +
+                "001333333100" +
+                "000333333000" +
+                "000044440000" +
+                "000440044000"
+            },
+            // A coin seen edge-on through a spin: four frames cycled by name.
+            //
+            // Four shades of gold, which is the reason a sprite palette is
+            // literal hex rather than theme colour names — a ramp like this has
+            // no expression in eight named colours. The cost is that these
+            // sprites do not follow the viewer's light and dark mode.
+            {
+              "name": "coin0", "w": 8, "h": 8,
+              "palette": ["#FFF3C4", "#FFC93C", "#C98A0E", "#7A5200"],
+              "pixels":
+                "00333300" +
+                "03211330" +
+                "32111233" +
+                "32111233" +
+                "32111233" +
+                "33112233" +
+                "03323430" +
+                "00344400"
+            },
+            {
+              "name": "coin1", "w": 8, "h": 8,
+              "palette": ["#FFF3C4", "#FFC93C", "#C98A0E", "#7A5200"],
+              "pixels":
+                "00033000" +
+                "00321300" +
+                "03211230" +
+                "03211230" +
+                "03211230" +
+                "03212330" +
+                "00332400" +
+                "00034000"
+            },
+            {
+              "name": "coin2", "w": 8, "h": 8,
+              "palette": ["#FFF3C4", "#FFC93C", "#C98A0E", "#7A5200"],
+              "pixels":
+                "00000000" +
+                "00033000" +
+                "00023000" +
+                "00023000" +
+                "00023000" +
+                "00023000" +
+                "00034000" +
+                "00000000"
+            },
+            {
+              "name": "bug0", "w": 10, "h": 10,
+              "palette": ["#FC0036", "#8F8F8F"],
+              "pixels":
+                "0001111000" +
+                "0011111100" +
+                "0112112110" +
+                "1111111111" +
+                "1111111111" +
+                "1111111111" +
+                "0111111110" +
+                "0011111100" +
+                "0100000010" +
+                "1000000001"
+            },
+            {
+              "name": "bug1", "w": 10, "h": 10,
+              "palette": ["#FC0036", "#8F8F8F"],
+              "pixels":
+                "0001111000" +
+                "0011111100" +
+                "0112112110" +
+                "1111111111" +
+                "1111111111" +
+                "1111111111" +
+                "0111111110" +
+                "0011111100" +
+                "0010000100" +
+                "0100000010"
+            },
+            // The other source: full-colour artwork the client fetches. Served
+            // by this example's own server, so the example stays self-contained
+            // while still exercising the remote path.
+            {
+              "name": "backdrop",
+              "url": "http://localhost:4449/backdrop.png",
+              "w": 320, "h": 240
+            }
+          ],
+          "controls": [
+            { "control": "joystick", "name": "move", "x": 42.0, "y": 196.0, "r": 32.0, "color": "teal" },
+            { "control": "button", "name": "dash", "x": 282.0, "y": 196.0, "r": 26.0, "label": "dash", "color": "amber" }
+          ]
+        }
+      },
+      "readout": { "type": "text", "props": { "content": "push the stick to walk" } }
+    }
+  })
+}
+
+export fn tick(tick: i64, dt: f64, inputs: array) {
+  var e = 0
+  while e < @array_len(inputs) {
+    let kind = inputs[e]["type"]
+    let raw = inputs[e]["value"]
+    if kind == "move_x" {
+      move_x = axis(raw)
+    } else if kind == "move_y" {
+      move_y = axis(raw)
+    } else if kind == "dash" {
+      dashing = raw[0]
+    }
+    e = e + 1
+  }
+
+  // ─── Player ──────────────────────────────────────────
+
+  if dash_cool > 0.0 { dash_cool = dash_cool - dt }
+  if hurt > 0.0 { hurt = hurt - dt }
+
+  var speed = WALK_SPEED()
+  if dashing == 1 {
+    if dash_armed == 1 {
+      if dash_cool <= 0.0 {
+        speed = DASH_SPEED()
+        dash_cool = DASH_COOLDOWN()
+        dash_armed = 0
+      }
+    }
+  } else {
+    dash_armed = 1
+  }
+  // The dash decays rather than lasting an instant, so it reads as a burst.
+  if dash_cool > DASH_COOLDOWN() - 0.18 { speed = DASH_SPEED() }
+
+  let push = hypot(move_x, move_y)
+  moving = 0
+  if push > 0.12 {
+    moving = 1
+    px = clamp_x(px + move_x * speed * dt)
+    py = clamp_y(py + move_y * speed * dt)
+    // Mirroring is what a sprite does that a polygon cannot: one drawing
+    // serves both directions.
+    if move_x < -0.05 { facing_left = 1 }
+    if move_x > 0.05 { facing_left = 0 }
+  }
+
+  var ops = []
+
+  // The backdrop first, so everything else paints over it.
+  ops = @array_push(ops, {
+    "op": "sprite", "name": "backdrop", "x": 160.0, "y": 120.0
+  })
+
+  // ─── Coins ───────────────────────────────────────────
+  //
+  // Animation is a name swap: four steps of a spin cycled from the tick, so
+  // every coin on the field shares one drawing per frame.
+  let spin = (tick / 6) % 4
+  var frame = "coin0"
+  if spin == 1 { frame = "coin1" }
+  if spin == 2 { frame = "coin2" }
+  if spin == 3 { frame = "coin1" }
+
+  var live = 0
+  var c = 0
+  while c < COIN_CAP() {
+    if coins[c].alive == 1 {
+      let dx = px - coins[c].x
+      let dy = py - coins[c].y
+      if dx * dx + dy * dy < 144.0 {
+        coins[c].alive = 0
+        score = score + 10
+        collected = collected + 1
+      } else {
+        live = live + 1
+        ops = @array_push(ops, {
+          "op": "sprite", "name": frame,
+          "x": coins[c].x, "y": coins[c].y, "w": 12.0, "h": 12.0
+        })
+      }
+    }
+    c = c + 1
+  }
+
+  // A cleared field is a real boundary, which is what §6.5's commit is for.
+  if live == 0 {
+    if score > best {
+      best = score
+      @state_set("best", best)
+    }
+    @session_commit("field cleared")
+    scatter("coins")
+  }
+
+  // ─── Bugs ────────────────────────────────────────────
+
+  let step = (tick / 7) % 2
+  var bug_frame = "bug0"
+  if step == 1 { bug_frame = "bug1" }
+
+  var b = 0
+  while b < BUG_CAP() {
+    let toward_x = px - bugs[b].x
+    let toward_y = py - bugs[b].y
+    let dist = hypot(toward_x, toward_y)
+    if dist > 1.0 {
+      bugs[b].vx = bugs[b].vx + toward_x / dist * 44.0 * dt
+      bugs[b].vy = bugs[b].vy + toward_y / dist * 44.0 * dt
+    }
+    // Drag, so a bug arcs toward the player rather than homing exactly.
+    bugs[b].vx = bugs[b].vx * (1.0 - 0.9 * dt)
+    bugs[b].vy = bugs[b].vy * (1.0 - 0.9 * dt)
+    bugs[b].x = clamp_x(bugs[b].x + bugs[b].vx * dt)
+    bugs[b].y = clamp_y(bugs[b].y + bugs[b].vy * dt)
+
+    // A discrete hit on a cooldown, not a per-tick drain: touching a bug for
+    // one second at 60 Hz would otherwise cost 60 points and pin the score at
+    // zero for the rest of the run.
+    if dist < 13.0 && hurt <= 0.0 {
+      score = score - 5
+      if score < 0 { score = 0 }
+      hurt = 0.9
+      // Knock the player clear, so a bug sitting on them cannot re-trigger the
+      // moment the cooldown lapses.
+      if dist > 0.5 {
+        px = clamp_x(px - toward_x / dist * 26.0)
+        py = clamp_y(py - toward_y / dist * 26.0)
+      }
+    }
+
+    // Rotation about the sprite's own centre, pointing it along its travel.
+    ops = @array_push(ops, {
+      "op": "sprite", "name": bug_frame,
+      "x": bugs[b].x, "y": bugs[b].y, "w": 16.0, "h": 16.0,
+      "rot": atan2(bugs[b].vy, bugs[b].vx) + 1.5707963267948966
+    })
+    b = b + 1
+  }
+
+  // ─── Player sprite ───────────────────────────────────
+
+  var pose = "walk0"
+  if moving == 1 {
+    if (tick / 8) % 2 == 1 { pose = "walk1" }
+  }
+  // Blink through the hit cooldown, so the player can see why they stopped
+  // losing points.
+  var show = 1
+  if hurt > 0.0 {
+    if (tick / 3) % 2 == 0 { show = 0 }
+  }
+  if show == 1 {
+    ops = @array_push(ops, {
+      "op": "sprite", "name": pose,
+      "x": px, "y": py, "w": 24.0, "h": 24.0,
+      "flip_x": facing_left == 1
+    })
+  }
+
+  ops = @array_push(ops, {
+    "op": "text", "x": 6.0, "y": 6.0,
+    "text": to_str(score), "color": "amber", "size": 12.0
+  })
+
+  @ui_update("field", { "ops": ops })
+  @ui_update("readout", {
+    "content": "score " + to_str(score) + " · collected " + to_str(collected) + " · best " + to_str(best)
+  })
+}
+
+export fn shutdown(reason: string) {
+  if score > best {
+    best = score
+  }
+  @state_set("best", best)
+}

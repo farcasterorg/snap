@@ -84,11 +84,17 @@ Valid snap responses have roughly this shape:
 
 | Field          | Type             | Required | Default                | Description                                                    |
 | -------------- | ---------------- | -------- | ---------------------- | -------------------------------------------------------------- |
-| `version`      | `"2.0"`          | Yes      |                        | Spec version                                                   |
+| `version`      | `"2.0"` \| `"2.1"` | Yes    |                        | Spec version                                                   |
 | `theme`        | object           | No       | `{ accent: "purple" }` | Theme configuration                                            |
 | `theme.accent` | PaletteColor     | No       | `"purple"`             | Accent color for buttons, progress bars, etc.                  |
 | `effects`      | string[]         | No       |                        | Visual effects applied on render. See [Effects](/snap/effects) |
+| `compute`      | object           | No       |                        | Snap Compute envelope. Requires `version: "2.1"`               |
 | `ui`           | json-render Spec | Yes      |                        | The UI tree                                                    |
+
+`"2.1"` is Snap Compute. It uses the same element set as `"2.0"` and adds a
+`compute` envelope carrying bytecode the client executes, so a `2.1` response
+renders through the `2.0` presenter. A client that cannot execute the bytecode
+falls back to the static `ui`, which is why `ui` stays required.
 
 ### The `ui` Field
 

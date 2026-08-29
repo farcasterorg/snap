@@ -1,8 +1,18 @@
 import type { SnapPayload } from "@farcaster/snap";
 import { encodePayload } from "@farcaster/snap/server";
+import {
+  SnapVM,
+  loadComputeModule,
+  SYSCALL,
+  jsonToSnapValue,
+  snapNull,
+  snapString,
+  snapI64,
+  type SnapValue,
+} from "@farcaster/snap-compute";
 import * as SecureStore from "expo-secure-store";
 import * as Linking from "expo-linking";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -20,6 +30,11 @@ import {
   type SnapActionHandlers,
   type SnapPage,
 } from "@farcaster/snap/react-native";
+import { ContinuousSessionPanel } from "./components/ContinuousSessionPanel";
+import {
+  isContinuousCompute,
+  useContinuousSession,
+} from "./lib/useContinuousSession";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 import { SNAP_UPSTREAM_ACCEPT } from "./lib/snapUpstreamConstants";
 import {
@@ -154,6 +169,59 @@ async function saveUrlToHistory(url: string): Promise<string[]> {
   return next;
 }
 
+function isComputeSnap(snap: SnapPageResponse | null): boolean {
+  return snap != null && snap.compute != null && typeof snap.compute.bytecode === "string";
+}
+
+/**
+ * A compute snap that renders through the request/response path.
+ *
+ * A continuous snap must not be run this way: its entrypoint is `tick`, whose
+ * signature is `(tick, dt, inputs)`, so calling it with `("get", {}, 0)` traps
+ * on the first argument that is the wrong type. Its frames come from the
+ * session loop instead.
+ */
+function isFiniteComputeSnap(snap: SnapPageResponse | null): boolean {
+  return isComputeSnap(snap) && !isContinuousCompute(snap!.compute);
+}
+
+function createSyscallHandler(
+  fid: number,
+  localStore: Record<string, unknown>,
+  sharedStore: Record<string, unknown>,
+): (index: number, args: SnapValue[]) => SnapValue {
+  return (index, args) => {
+    switch (index) {
+      case SYSCALL.SELF_FID: return snapI64(BigInt(fid));
+      case SYSCALL.UI_RENDER: return snapNull();
+      case SYSCALL.FARCASTER_TIMESTAMP: return snapI64(BigInt(Math.floor(Date.now() / 1000) - 1609459200));
+      case SYSCALL.STATE_GET: {
+        const key = args[0]?.type === "string" ? args[0].value : "";
+        return (localStore[key] as SnapValue) ?? snapNull();
+      }
+      case SYSCALL.STATE_SET: {
+        const key = args[0]?.type === "string" ? args[0].value : "";
+        localStore[key] = args[1];
+        return snapNull();
+      }
+      case SYSCALL.SHARED_GET: {
+        const key = args[0]?.type === "string" ? args[0].value : "";
+        return (sharedStore[key] as SnapValue) ?? snapNull();
+      }
+      case SYSCALL.SHARED_SET: {
+        const key = args[0]?.type === "string" ? args[0].value : "";
+        sharedStore[key] = args[1];
+        return snapNull();
+      }
+      case SYSCALL.SHARED_COUNT: {
+        const key = args[0]?.type === "string" ? args[0].value : "";
+        return snapI64(BigInt(sharedStore[key] != null ? 1 : 0));
+      }
+      default: return snapNull();
+    }
+  };
+}
+
 function AppContent() {
   const { mode, colors, toggleMode } = useTheme();
   const [urlInput, setUrlInput] = useState("");
@@ -166,6 +234,19 @@ function AppContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [snapHeight, setSnapHeight] = useState<number | null>(null);
+  const localStateRef = useRef<Record<string, Record<string, unknown>>>({});
+  const sharedStateRef = useRef<Record<string, Record<string, unknown>>>({});
+
+  const continuousCompute = isContinuousCompute(snap?.compute)
+    ? snap!.compute!
+    : null;
+  const continuous = useContinuousSession(
+    continuousCompute,
+    parseUserFid(fidInput),
+    currentSourceUrl,
+    localStateRef.current[currentSourceUrl ?? ""] ??
+      (localStateRef.current[currentSourceUrl ?? ""] = {}),
+  );
 
   useEffect(() => {
     loadUrlHistory().then((history) => {
@@ -200,21 +281,73 @@ function AppContent() {
       }
 
       const parsed = parseSnapPayload(json);
-      setSnap(parsed);
-      setCurrentSourceUrl(new URL(url).href);
+      const snapUrl = new URL(url).href;
+      setCurrentSourceUrl(snapUrl);
       saveUrlToHistory(url).then(setUrlHistory);
+
+      if (isFiniteComputeSnap(parsed)) {
+        try {
+          // Rejects bytecode whose header disagrees with the envelope (§3.4).
+          const { module: mod } = loadComputeModule(parsed.compute!);
+          const fid = parseUserFid(fidInput);
+          if (!localStateRef.current[snapUrl]) localStateRef.current[snapUrl] = {};
+          if (!sharedStateRef.current[snapUrl]) sharedStateRef.current[snapUrl] = {};
+          const handler = createSyscallHandler(fid, localStateRef.current[snapUrl]!, sharedStateRef.current[snapUrl]!);
+          const vm = new SnapVM(mod, { gasLimit: parsed.compute!.gas_limit ?? 500000, syscallHandler: handler });
+          const result = await vm.execute(parsed.compute!.entrypoint ?? "main", [snapString("get"), { type: "map", value: new Map() }, snapI64(0)]);
+          if (result.success && result.renderedUi != null) {
+            setSnap({ ...parsed, ui: result.renderedUi as SnapPageResponse["ui"] });
+          } else {
+            setSnap(parsed);
+            if (result.error) setError(`VM: ${result.error}`);
+          }
+        } catch (vmErr) {
+          setSnap(parsed);
+          setError(`VM init: ${vmErr instanceof Error ? vmErr.message : String(vmErr)}`);
+        }
+      } else {
+        setSnap(parsed);
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : "Load failed";
       setError(message);
     } finally {
       setLoading(false);
     }
-  }, [urlInput]);
+  }, [urlInput, fidInput]);
 
   const handlePostButton = useCallback(
     async (target: string, inputs: Record<string, unknown>) => {
       if (!currentSourceUrl) {
         setError("Missing current source URL");
+        return;
+      }
+
+      // Compute snap: run VM locally
+      if (isFiniteComputeSnap(snap)) {
+        setLoading(true);
+        setError(null);
+        try {
+          // Rejects bytecode whose header disagrees with the envelope (§3.4).
+          const { module: mod } = loadComputeModule(snap!.compute!);
+          const fid = parseUserFid(fidInput);
+          const snapUrl = currentSourceUrl;
+          if (!localStateRef.current[snapUrl]) localStateRef.current[snapUrl] = {};
+          if (!sharedStateRef.current[snapUrl]) sharedStateRef.current[snapUrl] = {};
+          const handler = createSyscallHandler(fid, localStateRef.current[snapUrl]!, sharedStateRef.current[snapUrl]!);
+          const vm = new SnapVM(mod, { gasLimit: snap!.compute!.gas_limit ?? 500000, syscallHandler: handler });
+          const inputsMap = jsonToSnapValue(inputs);
+          const result = await vm.execute(snap!.compute!.entrypoint ?? "main", [snapString("post"), inputsMap, snapI64(0)]);
+          if (result.success && result.renderedUi != null) {
+            setSnap({ ...snap!, ui: result.renderedUi as SnapPageResponse["ui"] });
+          } else if (result.error) {
+            setError(`VM: ${result.error}`);
+          }
+        } catch (vmErr) {
+          setError(`VM: ${vmErr instanceof Error ? vmErr.message : String(vmErr)}`);
+        } finally {
+          setLoading(false);
+        }
         return;
       }
 
@@ -278,7 +411,7 @@ function AppContent() {
         setLoading(false);
       }
     },
-    [currentSourceUrl, fidInput],
+    [currentSourceUrl, fidInput, snap],
   );
 
   const handleLinkButton = useCallback(async (target: string) => {
@@ -490,9 +623,27 @@ function AppContent() {
                   setSnapHeight(Math.round(e.nativeEvent.layout.height))
                 }
               >
+                {/* A live session renders its retained scene; `snap.ui` is the
+                    static fallback for clients that cannot run it at all
+                    (§8.5). */}
                 <SnapCard
-                  snap={snap as SnapPage}
+                  snap={
+                    (continuous.sceneSpec?.root
+                      ? { ...snap, ui: continuous.sceneSpec }
+                      : snap) as SnapPage
+                  }
                   loading={loading}
+                  onInput={
+                    continuousCompute
+                      ? (signal) => {
+                          if (signal.kind === "button") {
+                            continuous.setButton(signal.name, signal.pressed);
+                          } else {
+                            continuous.moveAxis(signal.name, signal.value);
+                          }
+                        }
+                      : undefined
+                  }
                   appearance={mode}
                   colors={colors}
                   showOverflowWarning
@@ -570,6 +721,12 @@ function AppContent() {
                   </View>
                 )}
               </View>
+              {continuousCompute ? (
+                <ContinuousSessionPanel
+                  session={continuous}
+                  inputs={continuousCompute.inputs ?? []}
+                />
+              ) : null}
               {error ? <Text style={styles.previewError}>{error}</Text> : null}
             </>
           ) : (

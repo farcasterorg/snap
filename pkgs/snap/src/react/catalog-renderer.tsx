@@ -25,6 +25,7 @@ import { SnapText } from "./components/text";
 import { SnapToggleGroup } from "./components/toggle-group";
 import { SnapBarChart } from "./components/bar-chart";
 import { SnapCellGrid } from "./components/cell-grid";
+import { SnapCanvas } from "./components/canvas";
 
 /**
  * Maps snap json-render catalog types to React components.
@@ -48,6 +49,7 @@ const snapCatalogRegistry = {
   toggle_group: SnapToggleGroup,
   bar_chart: SnapBarChart,
   cell_grid: SnapCellGrid,
+  canvas: SnapCanvas,
 } satisfies ComponentRegistry;
 
 export function SnapCatalogView({

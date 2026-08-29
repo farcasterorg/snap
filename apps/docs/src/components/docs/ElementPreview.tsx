@@ -665,6 +665,7 @@ function PaginatorPreview() {
 
 type ElementType =
   | "badge"
+  | "canvas"
   | "button"
   | "icon"
   | "image"
@@ -679,6 +680,114 @@ type ElementType =
   | "slider"
   | "switch"
   | "toggle_group";
+
+/**
+ * A small scene showing every draw op — ground, a moving body, a guide line,
+ * and a label — plus the two on-surface controls. Rendered the same way the
+ * real component renders, as SVG over a logical viewBox, so the preview cannot
+ * drift from the component.
+ */
+/**
+ * An 8x8 coin, encoded the way a renderer encodes an inline sprite: indexed
+ * pixels expanded to a PNG. Inlined here as the finished data URI so the
+ * preview stays a static component.
+ */
+const COIN_SPRITE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" shape-rendering="crispEdges">` +
+      [
+        "00333300",
+        "03211330",
+        "32111233",
+        "32111233",
+        "32111233",
+        "33112233",
+        "03323430",
+        "00344400",
+      ]
+        .flatMap((row, y) =>
+          row.split("").map((p, x) =>
+            p === "0"
+              ? ""
+              : `<rect x="${x}" y="${y}" width="1" height="1" fill="${{ "1": "#FFF3C4", "2": "#FFC93C", "3": "#C98A0E", "4": "#7A5200" }[p]}"/>`,
+          ),
+        )
+        .join("") +
+      `</svg>`,
+  );
+
+function CanvasPreview() {
+  return (
+    <svg
+      viewBox="0 0 320 160"
+      preserveAspectRatio="xMidYMid meet"
+      style={{
+        width: "100%",
+        height: "auto",
+        display: "block",
+        borderRadius: 8,
+        background: PALETTE.gray ?? "rgba(128,128,128,0.15)",
+      }}
+      role="img"
+      aria-label="canvas element preview"
+    >
+      <rect x={0} y={140} width={320} height={20} fill={PALETTE.green} />
+      <line x1={0} y1={80} x2={320} y2={80} stroke={PALETTE.gray} strokeWidth={2} />
+      <circle cx={110} cy={95} r={14} fill={PALETTE.purple} />
+      <circle cx={200} cy={60} r={9} fill={PALETTE.amber} />
+      <rect x={250} y={104} width={26} height={26} fill="none" stroke={PALETTE.blue} strokeWidth={2} />
+      {/* A sprite: 8x8 inline pixel art, drawn at 24 units and unsmoothed. */}
+      <image
+        href={COIN_SPRITE}
+        x={196}
+        y={40}
+        width={24}
+        height={24}
+        style={{ imageRendering: "pixelated" }}
+      />
+      {/* A polygon: the op that draws a shape which rotates. */}
+      <polygon
+        points="60,52 41,59 46,52 41,45"
+        fill="none"
+        stroke={PALETTE.green}
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      <text
+        x={10}
+        y={12}
+        fill={PALETTE.teal}
+        fontSize={14}
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        dominantBaseline="hanging"
+      >
+        score 1200
+      </text>
+
+      {/* Controls, drawn over the ops as the component draws them. Static
+          here: nothing consumes their input outside a live session. */}
+      <g opacity={0.85}>
+        <circle cx={44} cy={116} r={26} fill="none" stroke={PALETTE.teal} strokeWidth={1.5} opacity={0.5} />
+        <circle cx={44} cy={116} r={11} fill={PALETTE.teal} opacity={0.85} />
+      </g>
+      <g opacity={0.8}>
+        <circle cx={280} cy={116} r={22} fill={PALETTE.amber} fillOpacity={0.45} stroke={PALETTE.amber} strokeWidth={1.5} />
+        <text
+          x={280}
+          y={116}
+          fill="#FFFFFF"
+          fontSize={17}
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          fire
+        </text>
+      </g>
+    </svg>
+  );
+}
 
 export default function ElementPreview({
   type,
@@ -704,6 +813,8 @@ export default function ElementPreview({
             <ButtonPreview label="Open" variant="secondary" />
           </div>
         );
+      case "canvas":
+        return <CanvasPreview />;
       case "icon":
         return <IconPreview />;
       case "image":

@@ -16,6 +16,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./sprite-png": {
+      "types": "./dist/sprite-png.d.ts",
+      "import": "./dist/sprite-png.js",
+      "default": "./dist/sprite-png.js"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js",
@@ -35,6 +40,11 @@
       "types": "./dist/ui/button.d.ts",
       "import": "./dist/ui/button.js",
       "default": "./dist/ui/button.js"
+    },
+    "./ui/canvas": {
+      "types": "./dist/ui/canvas.d.ts",
+      "import": "./dist/ui/canvas.js",
+      "default": "./dist/ui/canvas.js"
     },
     "./ui/icon": {
       "types": "./dist/ui/icon.d.ts",

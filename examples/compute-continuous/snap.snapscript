@@ -1,0 +1,124 @@
+// A continuous Snap Compute program: a bouncing ball simulated at 60 Hz.
+//
+// Everything about the simulation lives in the typed heap, so 60 ticks per
+// second of physics touch no protocol state at all. Only the high score is
+// persisted, and only when it changes — the pattern FIP §4.6 describes as
+// critical for scalability.
+
+struct Ball {
+  f32 x
+  f32 y
+  f32 vx
+  f32 vy
+}
+
+session var ball: Ball = heap Ball
+session var bounces = 0
+session var best = 0
+session var at_rest = 0
+
+fn GRAVITY() -> f64 { 900.0 }
+fn FLOOR() -> f64 { 240.0 }
+fn WIDTH() -> f64 { 320.0 }
+fn DAMPING() -> f64 { 0.82 }
+// Below this impact speed the ball is done. A damped bounce is a Zeno process
+// — infinitely many bounces in finite time — so without a rest threshold the
+// bounces get arbitrarily close together and never stop.
+fn REST_SPEED() -> f64 { 40.0 }
+
+export fn init() {
+  ball.x = 40.0
+  ball.y = 20.0
+  ball.vx = 130.0
+  ball.vy = 0.0
+
+  best = @state_get("best") ?? 0
+
+  @ui_scene({
+    "root": "stage",
+    "elements": {
+      "stage": {
+        "type": "stack",
+        "props": { "direction": "vertical", "gap": "sm" },
+        "children": ["field", "readout"]
+      },
+      "field": {
+        "type": "canvas",
+        "props": { "width": 320, "height": 260, "background": "gray", "ops": [] }
+      },
+      "readout": { "type": "text", "props": { "content": "bounces: 0" } }
+    }
+  })
+}
+
+export fn tick(tick: i64, dt: f64, inputs: array) {
+  if at_rest == 1 {
+    return null
+  }
+
+  // Integrate.
+  ball.vy = ball.vy + GRAVITY() * dt
+  ball.x = ball.x + ball.vx * dt
+  ball.y = ball.y + ball.vy * dt
+
+  // Walls.
+  if ball.x < 0.0 {
+    ball.x = 0.0
+    ball.vx = -ball.vx
+  }
+  if ball.x > WIDTH() {
+    ball.x = WIDTH()
+    ball.vx = -ball.vx
+  }
+
+  // Floor: shed energy, or settle if there is too little left to bounce on.
+  if ball.y > FLOOR() {
+    ball.y = FLOOR()
+
+    if ball.vy < REST_SPEED() {
+      ball.vy = 0.0
+      ball.vx = 0.0
+      at_rest = 1
+
+      // Coming to rest is a real boundary — the run is over and its result is
+      // final — so it is worth forcing a checkpoint for. Committing on every
+      // bounce instead would close a checkpoint per bounce, and since bounces
+      // crowd together as the ball settles, that approaches one checkpoint per
+      // tick. `session.commit` is for semantically meaningful moments, not for
+      // every change.
+      if bounces > best {
+        best = bounces
+        @state_set("best", best)
+      }
+      @session_commit("at_rest")
+    } else {
+      ball.vy = -ball.vy * DAMPING()
+      bounces = bounces + 1
+    }
+  }
+
+  // One delta per changed element rather than a whole UI tree: the canvas's
+  // op list is replaced, the readout's text is patched, and nothing else in
+  // the scene is touched.
+  var tint = "purple"
+  if at_rest == 1 { tint = "teal" }
+
+  @ui_update("field", { "ops": [
+    { "op": "rect", "x": 0.0, "y": FLOOR() + 8.0, "w": 320.0, "h": 6.0, "color": "green" },
+    { "op": "circle", "x": ball.x, "y": ball.y, "r": 8.0, "color": tint }
+  ]})
+  var status = "bouncing"
+  if at_rest == 1 { status = "at rest" }
+  @ui_update("readout", {
+    "content": "bounces: " + to_str(bounces) + " · " + status + " · best " + to_str(best)
+  })
+}
+
+// Called once as the session ends (§5.5), before the final checkpoint is
+// sealed, so this write is carried by that checkpoint.
+export fn shutdown(reason: string) {
+  if bounces > best {
+    best = bounces
+  }
+  @state_set("best", best)
+}

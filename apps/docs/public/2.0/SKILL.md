@@ -128,6 +128,24 @@ Design guidance:
   set `select: "single"` / `"multiple"` for press-to-select with a visual ring and pair
   with a separate submit `button`. Don't combine `on.press` with a non-`off` `select` —
   `on.press` is ignored when `select` is on.
+- Use `canvas` for anything that moves or needs arbitrary positions — simulations, games,
+  diagrams. Give it a logical `width`/`height` and a list of `ops`
+  (`rect`, `circle`, `line`, `text`, `polygon`), painted in order. Use
+  `polygon` for a shape that rotates — a ship, a rock, an arrow — since it costs
+  one op where the same outline in `line` ops costs one per edge. The surface scales to
+  the available width, so work in your own units. Draw ops, not pixels: a full frame
+  buffer would blow the state value limits.
+- Add `sprites` to a `canvas` for raster art, drawn by a `sprite` op naming
+  one. Inline pixel art (`pixels`, row-major hex indices, `0` transparent, the rest
+  indexing a `palette` of up to 255 literal `#rrggbb` colors — one digit per pixel at
+  <=15 entries, two beyond) keeps the snap self-contained; a `url` gives full color at
+  the cost of a fetch. Sprite palettes are hex, not theme names, so they do not follow
+  light/dark mode. Sprites do what polygons cannot: frame animation by name swap,
+  `flip_x` mirroring, and full-color artwork.
+- Add `controls` to a `canvas` when a continuous snap needs to be played:
+  `button` reports one byte on press and release, `joystick` reports `<name>_x` and
+  `<name>_y` axes. The client draws them, so they look native and follow the device's
+  touch conventions. Match each `name` to an entry in the compute envelope's `inputs`.
 - **Stack `gap` defaults are layout-aware**: horizontal stacks use direct child count (2
   children → `"lg"`/16px, 3 → `"md"`/8px, 4+ → `"sm"`/4px). Vertical stacks default to
   `"md"`/16px, except button-only stacks always default to `"sm"`/4px. Button-only

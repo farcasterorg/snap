@@ -46,6 +46,25 @@ validation to fail and the snap to not render.
 | `cell_grid`    | `cellAspectRatio` | `"auto"` or `"square"`             |
 | `cell_grid`    | `rowHeight`    | 8 to 64                               |
 | `cell_grid`    | `maxWidth`     | `"sm"`, `"md"`, or `"lg"`             |
+| `canvas`       | `width` `height` | Positive integer; unbounded above  |
+| `canvas`       | `ops[].color`  | Must be a named palette color         |
+| `canvas`       | coordinates    | Must be finite; may fall outside the surface |
+| `canvas`       | `ops[].w` `h` `r` | Must be non-negative               |
+| `canvas`       | `ops[].points` | Even count, at least 3 vertices       |
+| `canvas`       | `ops[].name`   | Must name a declared sprite           |
+| `canvas`       | `sprites[].palette` | 1 to 255 literal `#rrggbb` colors; index 0 is transparent |
+| `canvas`       | `sprites[].pixels`  | Hex indices; `w * h` of them, doubled once the palette exceeds 15 |
+
+Canvas content — op count, text length, polygon vertices, control count, sprite
+count and size — carries no caps of its own, and neither does the coordinate
+space. For a compute snap the art and the code that draws it are constants and
+instructions in the bytecode, already bounded by the 64 KiB constant pool and the
+256 KiB module. For a plain snap it is part of a response the client bounds. A
+second, canvas-specific limit would only be a worse proxy for those, and the
+trade between many small sprites and a few large ones belongs to the author.
+
+A server rendering a share image fetches at most 1 MiB per remote image, whether
+that is an `image` element or a canvas's remote sprite.
 
 ## Structural Constraints
 

@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { validateSnapResponse } from "../../validator.js";
 import type { ValidationResult } from "../../validator.js";
 import { SnapViewCore, SnapLoadingOverlay } from "../snap-view-core";
+import type { SnapInputSink } from "../../input-context";
 import { resolveSnapPaletteHex } from "../lib/resolve-palette-hex";
 import type { SnapActionHandlers, SnapPage, SnapRenderState } from "../index";
 
@@ -50,6 +51,7 @@ export function SnapViewV2({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -61,6 +63,11 @@ export function SnapViewV2({
   loadingOverlay?: ReactNode;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const validation = useMemo(() => validateSnapResponse(snap), [snap]);
   const valid = validation.valid;
@@ -91,6 +98,7 @@ export function SnapViewV2({
       loadingOverlay={loadingOverlay}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 }
@@ -111,6 +119,7 @@ export function SnapCardV2({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -128,6 +137,11 @@ export function SnapCardV2({
   initialRenderState?: SnapRenderState;
   /** Called with the full JSON-render local state after state changes. */
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const isDark = appearance === "dark";
   const bg = isDark ? "rgba(0,0,0,0.85)" : "rgba(255,255,255,0.9)";
@@ -223,6 +237,7 @@ export function SnapCardV2({
               loadingOverlay={null}
               initialRenderState={initialRenderState}
               onRenderStateChange={onRenderStateChange}
+              onInput={onInput}
             />
           </div>
         </div>

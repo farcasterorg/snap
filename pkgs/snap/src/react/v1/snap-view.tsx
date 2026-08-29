@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { SnapViewCore, SnapLoadingOverlay } from "../snap-view-core";
+import type { SnapInputSink } from "../../input-context";
 import { resolveSnapPaletteHex } from "../lib/resolve-palette-hex";
 import type { SnapActionHandlers, SnapPage, SnapRenderState } from "../index";
 
@@ -15,6 +16,7 @@ export function SnapViewV1({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -24,6 +26,11 @@ export function SnapViewV1({
   loadingOverlay?: ReactNode;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   return (
     <SnapViewCore
@@ -34,6 +41,7 @@ export function SnapViewV1({
       loadingOverlay={loadingOverlay}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 }
@@ -49,6 +57,7 @@ export function SnapCardV1({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -63,6 +72,11 @@ export function SnapCardV1({
   initialRenderState?: SnapRenderState;
   /** Called with the full JSON-render local state after state changes. */
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const isDark = appearance === "dark";
   const borderColor = isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)";
@@ -150,6 +164,7 @@ export function SnapCardV1({
               loadingOverlay={null}
               initialRenderState={initialRenderState}
               onRenderStateChange={onRenderStateChange}
+              onInput={onInput}
             />
           </div>
         </div>

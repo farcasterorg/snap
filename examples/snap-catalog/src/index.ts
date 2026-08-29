@@ -22,6 +22,7 @@ type View =
   | "layout_metrics"
   | "data_bar_chart"
   | "data_cell_grid"
+  | "data_canvas"
   | "data"
   | "form"
   | "form_toggles"
@@ -50,6 +51,7 @@ const CATALOG_STEPS: View[] = [
   "data_bar_chart",
   "layout_metrics",
   "data_cell_grid",
+  "data_canvas",
   "actions",
   "actions_social",
   "actions_tokens",
@@ -100,6 +102,8 @@ registerSnapHandler(app, async (ctx) => {
       return dataBarChartPage(base);
     case "data_cell_grid":
       return dataCellGridPage(base, inputs);
+    case "data_canvas":
+      return dataCanvasPage(base);
     case "form":
       return formPage(base);
     case "form_toggles":
@@ -283,8 +287,13 @@ function welcomePage(base: string): SnapHandlerResult {
         },
         "browse-r6": {
           type: "stack",
-          props: { direction: "horizontal", gap: "sm" },
-          children: ["browse-actions"],
+          props: { direction: "horizontal", gap: "sm", equalWidth: true },
+          children: ["browse-canvas", "browse-actions"],
+        },
+        "browse-canvas": {
+          type: "button",
+          props: { label: "Canvas", icon: "star" },
+          on: { press: { action: "submit", params: { target: `${base}/?view=data_canvas` } } },
         },
         "browse-actions": {
           type: "button",
@@ -296,7 +305,7 @@ function welcomePage(base: string): SnapHandlerResult {
           props: { direction: "horizontal", gap: "sm" },
           children: ["s1", "s2", "s3"],
         },
-        s1: { type: "badge", props: { label: "16 components", icon: "zap" } },
+        s1: { type: "badge", props: { label: "18 components", icon: "zap" } },
         s2: { type: "badge", props: { label: "11 actions", color: "blue", icon: "trending-up" } },
         s3: { type: "badge", props: { label: "Spec v2", color: "green", icon: "check" } },
         sep: { type: "separator", props: {} },
@@ -1267,6 +1276,81 @@ function dataCellGridPage(base: string, inputs: Record<string, unknown>): SnapHa
           },
         },
         ...nav(base, "data_cell_grid"),
+      },
+    },
+  };
+}
+
+function dataCanvasPage(base: string): SnapHandlerResult {
+  return {
+    version: "2.0",
+    theme: { accent: "teal" },
+    ui: {
+      root: "page",
+      elements: {
+        page: {
+          type: "stack",
+          props: {},
+          children: ["hdr", "scene", "nav"],
+        },
+        hdr: {
+          type: "stack",
+          props: {},
+          children: ["step"],
+        },
+        step: {
+          type: "badge",
+          props: { label: `Canvas \u00b7 ${catalogStep("data_canvas")}` },
+        },
+        scene: {
+          type: "canvas",
+          props: {
+            width: 320,
+            height: 140,
+            background: "gray",
+            ops: [
+              { op: "rect", x: 0, y: 124, w: 320, h: 16, color: "green" },
+              { op: "line", x1: 0, y1: 70, x2: 320, y2: 70, color: "gray", width: 2 },
+              { op: "circle", x: 96, y: 92, r: 14, color: "purple" },
+              { op: "circle", x: 196, y: 52, r: 9, color: "amber" },
+              { op: "rect", x: 250, y: 96, w: 26, h: 26, color: "blue", fill: false },
+              // polygon: a closed outline, which is what a shape that rotates
+              // is drawn with.
+              { op: "polygon", points: [148, 52, 129, 59, 134, 52, 129, 45], color: "green", width: 2 },
+              // sprite: raster art declared below and drawn by name, anchored
+              // at its centre.
+              { op: "sprite", name: "coin", x: 220, y: 100, w: 20, h: 20 },
+              { op: "text", x: 10, y: 10, text: "score 1200", color: "teal", size: 14 },
+            ],
+            // Inline pixel art travels with the element, not with each frame.
+            // Palette entries are literal hex, so a sprite can hold a shade
+            // ramp that the eight named theme colors cannot express.
+            sprites: [
+              {
+                name: "coin",
+                w: 8,
+                h: 8,
+                palette: ["#FFF3C4", "#FFC93C", "#C98A0E", "#7A5200"],
+                pixels:
+                  "00333300" +
+                  "03211330" +
+                  "32111233" +
+                  "32111233" +
+                  "32111233" +
+                  "33112233" +
+                  "03323430" +
+                  "00344400",
+              },
+            ],
+            // Controls are drawn by the client over the surface and report
+            // input back to a continuous session.
+            controls: [
+              { control: "joystick", name: "aim", x: 34, y: 100, r: 22, color: "teal" },
+              { control: "button", name: "fire", x: 292, y: 104, r: 16, label: "go", color: "amber" },
+            ],
+          },
+        },
+        ...nav(base, "data_canvas"),
       },
     },
   };

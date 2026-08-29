@@ -1,0 +1,126 @@
+// FIP: Snap Compute — §7 Protobuf Additions, §11 New Proto Additions Summary.
+//
+// Field numbers are consensus surface: they are what a node decodes and what a
+// signature covers. They match the FIP exactly and must not be renumbered.
+
+syntax = "proto3";
+
+package farcaster.snap.compute;
+
+// ─── Value types (§3.2) ────────────────────────────────
+
+enum SnapValueType {
+  SNAP_VALUE_TYPE_NULL = 0;
+  SNAP_VALUE_TYPE_BOOL = 1;
+  SNAP_VALUE_TYPE_I64 = 2;
+  SNAP_VALUE_TYPE_F64 = 3;
+  SNAP_VALUE_TYPE_STRING = 4;
+  SNAP_VALUE_TYPE_BYTES = 5;
+  SNAP_VALUE_TYPE_ARRAY = 6;
+  SNAP_VALUE_TYPE_MAP = 7;
+  SNAP_VALUE_TYPE_HEAP_REF = 8;
+}
+
+// ─── Compute envelope (§2, §7) ─────────────────────────
+
+message SnapComputeEnvelope {
+  bytes bytecode = 1;                       // SnapVM bytecode
+  string entrypoint = 2;                    // Function name (default "main" / "tick")
+  uint64 gas_limit = 3;                     // Max gas per finite execution
+  repeated string capabilities = 4;         // Declared capabilities
+  repeated string exports = 5;              // Exported function names
+  map<string, string> state_schema = 6;     // key -> type name
+
+  // Execution mode
+  string execution_mode = 7;                // "finite" (default) or "continuous"
+  uint32 tick_rate = 8;                     // Simulation ticks per second
+  uint64 tick_gas_limit = 9;                // Gas budget per tick
+  uint64 checkpoint_interval = 10;          // Ticks per checkpoint
+  uint64 heap_size = 11;                    // Typed heap size in bytes
+  uint64 session_gas_limit = 12;            // Cumulative session gas budget
+
+  // Inputs the snap listens for, so a client can render controls (§2, §6.4).
+  repeated SnapInputDeclaration inputs = 13;
+}
+
+// One control a client should offer for a continuous snap.
+message SnapInputDeclaration {
+  string name = 1;                          // Matches SnapInputEvent.type
+  string kind = 2;                          // "button" or "axis"
+  string label = 3;                         // Display label; name used if empty
+}
+
+message SnapRegisterBody {
+  string url = 1;                           // Snap URL (canonical identifier)
+  bytes bytecode_hash = 2;                  // SHA-256 of bytecode
+  SnapComputeEnvelope compute = 3;          // Full compute envelope
+  uint64 fid = 4;                           // Author FID
+}
+
+// ─── Verified execution (§6.6, §7) ─────────────────────
+
+// A bundle is continuous if and only if `session_id` is set. A continuous
+// bundle MUST leave fields 6-8 unset; a finite bundle MUST leave fields 14-23
+// unset. Mixed bundles are rejected.
+message SnapExecutionBundle {
+  bytes snap_cast_hash = 1;                 // Cast containing the snap embed
+  uint64 fid = 2;                           // User's FID
+  uint32 timestamp = 3;                     // Farcaster time (for LWW)
+  bytes nonce = 4;                          // Random 32 bytes (unique per execution)
+  SnapCapabilityApproval approval = 5;      // Pre-signed capability grant
+
+  string action = 6;                        // "get" or "post" (finite only)
+  map<string, bytes> inputs = 7;            // Input field values (finite only)
+  uint32 button_index = 8;                  // (finite only)
+
+  repeated SnapStateWrite user_state_writes = 9;
+  repeated SnapStateWrite shared_state_writes = 10;
+  repeated bytes embedded_messages = 11;    // Standalone-valid signed Messages
+
+  bytes signer = 12;                        // Ed25519 public key
+  bytes signature = 13;                     // Signs all fields including nonce
+
+  // Continuous execution (unset for finite bundles)
+  bytes session_id = 14;
+  uint64 tick_start = 15;
+  uint64 tick_end = 16;
+  uint32 tick_rate = 17;
+  uint64 base_block = 18;
+  bytes base_state_root = 19;
+  bytes initial_session_root = 20;
+  bytes final_session_root = 21;
+  repeated SnapInputEvent input_events = 22;
+  bytes bytecode_hash = 23;
+}
+
+// ─── Input (§6.4) ──────────────────────────────────────
+
+message SnapInputEvent {
+  uint64 tick = 1;                          // Simulation tick this input applies to
+  string type = 2;                          // Canonical input name ("jump", "axis_l", ...)
+  bytes value = 3;                          // Canonical fixed-width encoding
+}
+
+// ─── Capabilities and state ────────────────────────────
+
+message SnapCapabilityApproval {
+  bytes snap_cast_hash = 1;
+  uint64 fid = 2;
+  repeated string capabilities = 3;
+  bytes signature = 4;                      // User signs (snap_cast_hash, fid, capabilities)
+}
+
+message SnapStateWrite {
+  string key = 1;                           // State key
+  bytes value = 2;                          // JSON-encoded value
+}
+
+// ─── Session records (§6.5) ────────────────────────────
+
+message SnapSessionRecord {
+  uint64 tick_end = 1;                      // Last accepted tick
+  bytes final_session_root = 2;             // Session state root after that tick
+  uint32 timestamp = 3;
+  bytes bytecode_hash = 4;                  // Pinned for the session's lifetime
+  uint32 tick_rate = 5;
+}

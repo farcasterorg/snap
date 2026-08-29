@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ValidationResult } from "@farcaster/snap";
-import { SPEC_VERSION_2 } from "@farcaster/snap";
+import { isV2SpecVersion } from "@farcaster/snap";
 import type { SnapNativeColors } from "./theme";
 import type {
   JsonValue,
@@ -10,6 +10,7 @@ import type {
 } from "./types";
 import { useSnapTheme } from "./theme";
 import { hexToRgba } from "./use-snap-palette";
+import type { SnapInputSink } from "../input-context";
 import { SnapCardV1 } from "./v1/snap-view";
 import { SnapCardV2 } from "./v2/snap-view";
 
@@ -18,6 +19,7 @@ import { SnapCardV2 } from "./v2/snap-view";
 export type {
   JsonValue,
   SnapActionHandlers,
+  SnapCompute,
   SnapPage,
   SnapRenderState,
 } from "./types";
@@ -26,6 +28,12 @@ export type {
 
 export { useSnapTheme, hexToRgba };
 export type { SnapNativeColors };
+export {
+  SnapInputProvider,
+  useSnapInput,
+  type SnapInputSignal,
+  type SnapInputSink,
+} from "../input-context";
 
 // ─── SnapCard (version-switching) ─────────────────────
 
@@ -47,6 +55,7 @@ export function SnapCard({
   onExpandPress,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -77,8 +86,15 @@ export function SnapCard({
   initialRenderState?: SnapRenderState;
   /** Called with the full JSON-render local state after state changes. */
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
-  if (snap.version === SPEC_VERSION_2) {
+  // Compute (2.1) renders through the v2 presenter: it adds an envelope and the
+  // `canvas` element, not a different element set.
+  if (isV2SpecVersion(snap.version)) {
     return (
       <SnapCardV2
         snap={snap}
@@ -98,6 +114,7 @@ export function SnapCard({
         onExpandPress={onExpandPress}
         initialRenderState={initialRenderState}
         onRenderStateChange={onRenderStateChange}
+        onInput={onInput}
       />
     );
   }
@@ -118,6 +135,7 @@ export function SnapCard({
       onExpandPress={onExpandPress}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 }

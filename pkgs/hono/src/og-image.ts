@@ -2,7 +2,9 @@ import type { SnapHandlerResult, SnapSpec } from "@farcaster/snap";
 import {
   DEFAULT_THEME_ACCENT,
   PALETTE_LIGHT_HEX,
+  SNAP_REMOTE_IMAGE_MAX_BYTES,
   resolveSnapColorHex,
+  resolveSprites,
 } from "@farcaster/snap";
 import satori from "satori";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
@@ -90,7 +92,7 @@ export async function renderWithDedup(
 // ─── SSRF-safe image fetching ─────────────────────────────
 
 const IMAGE_FETCH_TIMEOUT_MS = 3_000;
-const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
 
 async function safeFetchImage(url: string): Promise<string | null> {
   try {
@@ -103,9 +105,9 @@ async function safeFetchImage(url: string): Promise<string | null> {
     clearTimeout(timer);
     if (!res.ok) return null;
     const cl = res.headers.get("content-length");
-    if (cl && parseInt(cl, 10) > IMAGE_MAX_BYTES) return null;
+    if (cl && parseInt(cl, 10) > SNAP_REMOTE_IMAGE_MAX_BYTES) return null;
     const buf = await res.arrayBuffer();
-    if (buf.byteLength > IMAGE_MAX_BYTES) return null;
+    if (buf.byteLength > SNAP_REMOTE_IMAGE_MAX_BYTES) return null;
     const mime = res.headers.get("content-type") ?? "image/png";
     const bytes = new Uint8Array(buf);
     let binary = "";
@@ -544,6 +546,175 @@ function mapBarChart(el: El, accent: string): VNode {
   );
 }
 
+/**
+ * Canvas for the preview card.
+ *
+ * Satori lays out flexbox and has no SVG primitive, so shapes are absolutely
+ * positioned divs — the same construction the React Native renderer uses, for
+ * the same reason. A circle is a div with half its width as border radius; a
+ * line is a thin div rotated to its own angle.
+ */
+/**
+ * One straight segment as a positioned, rotated div.
+ *
+ * Shared by `line` and `polygon`: satori lays out flex boxes and has no vector
+ * primitive, so every stroke here is a thin box turned to its own angle.
+ */
+function edge(
+  x1: number, y1: number, x2: number, y2: number,
+  thickness: number, tint: string,
+): VNode {
+  const dx = x2 - x1, dy = y2 - y1;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  return h("div", {
+    position: "absolute",
+    left: x1, top: y1 - thickness / 2,
+    width: length, height: thickness, backgroundColor: tint,
+    transform: `translateX(${-length / 2}px) rotate(${Math.atan2(dy, dx)}rad) translateX(${length / 2}px)`,
+  });
+}
+
+function mapCanvas(el: El, accent: string, imageMap: Map<string, string>): VNode {
+  const width = Number(el.width ?? 100);
+  const height = Number(el.height ?? 100);
+  const ops = Array.isArray(el.ops) ? (el.ops as Array<Record<string, unknown>>) : [];
+  const scale = OG_CARD_INNER_WIDTH_PX / width;
+  const background = el.background ? colorHex(String(el.background), accent) : "#F3F4F6";
+
+  // Sprites are declared on the element and referenced by name, so they resolve
+  // once here. A remote sprite must come from the prefetch map: satori cannot
+  // fetch, and a bare URL would render as nothing.
+  const sprites = resolveSprites(
+    el.sprites as unknown[] | undefined,
+    (url) => imageMap.get(url) ?? null,
+  );
+
+  const shapes: VNode[] = [];
+  for (const op of ops) {
+    const tint = op.color ? colorHex(String(op.color), accent) : "#111827";
+    const filled = op.fill !== false;
+
+    // An outline contributes a `border`; a filled shape must omit the key
+    // entirely rather than set it to `undefined`, which satori hands to its CSS
+    // parser and which throws there.
+    const outline = filled ? {} : { border: `1px solid ${tint}` };
+
+    if (op.op === "rect") {
+      shapes.push(h("div", {
+        position: "absolute",
+        left: Number(op.x) * scale, top: Number(op.y) * scale,
+        width: Number(op.w) * scale, height: Number(op.h) * scale,
+        backgroundColor: filled ? tint : "transparent",
+        ...outline,
+      }));
+    } else if (op.op === "circle") {
+      const d = Number(op.r) * 2 * scale;
+      shapes.push(h("div", {
+        position: "absolute",
+        left: (Number(op.x) - Number(op.r)) * scale,
+        top: (Number(op.y) - Number(op.r)) * scale,
+        width: d, height: d, borderRadius: d / 2,
+        backgroundColor: filled ? tint : "transparent",
+        ...outline,
+      }));
+    } else if (op.op === "line") {
+      shapes.push(edge(
+        Number(op.x1) * scale, Number(op.y1) * scale,
+        Number(op.x2) * scale, Number(op.y2) * scale,
+        (op.width != null ? Number(op.width) : 1) * scale, tint,
+      ));
+    } else if (op.op === "polygon") {
+      const pts = Array.isArray(op.points) ? (op.points as number[]) : [];
+      const n = Math.floor(pts.length / 2);
+      const thickness = (op.width != null ? Number(op.width) : 1) * scale;
+      for (let v = 0; v < n && n >= 3; v++) {
+        // Wrap on the last vertex: the outline is closed.
+        const w = (v + 1) % n;
+        shapes.push(edge(
+          Number(pts[v * 2]) * scale, Number(pts[v * 2 + 1]) * scale,
+          Number(pts[w * 2]) * scale, Number(pts[w * 2 + 1]) * scale,
+          thickness, tint,
+        ));
+      }
+    } else if (op.op === "sprite") {
+      const sprite = sprites.get(String(op.name));
+      // A missing sprite draws nothing rather than a placeholder.
+      if (sprite) {
+        const sw = (op.w != null ? Number(op.w) : sprite.width) * scale;
+        const sh = (op.h != null ? Number(op.h) : sprite.height) * scale;
+        const parts: string[] = [];
+        if (op.rot) parts.push(`rotate(${Number(op.rot)}rad)`);
+        if (op.flip_x) parts.push("scaleX(-1)");
+        if (op.flip_y) parts.push("scaleY(-1)");
+        shapes.push({
+          type: "img",
+          props: {
+            src: sprite.src,
+            style: {
+              position: "absolute",
+              left: Number(op.x) * scale - sw / 2,
+              top: Number(op.y) * scale - sh / 2,
+              width: sw,
+              height: sh,
+              ...(parts.length > 0 ? { transform: parts.join(" ") } : {}),
+            },
+          },
+        });
+      }
+    } else if (op.op === "text") {
+      shapes.push(h("div", {
+        position: "absolute",
+        left: Number(op.x) * scale, top: Number(op.y) * scale,
+        color: tint,
+        fontSize: (op.size != null ? Number(op.size) : 8) * scale,
+        display: "flex",
+      }, String(op.text ?? "")));
+    }
+  }
+
+  // Controls are drawn but inert: a share card is a picture, and the session
+  // that would consume their input runs on the client.
+  const controls = Array.isArray(el.controls)
+    ? (el.controls as Array<Record<string, unknown>>)
+    : [];
+  for (const c of controls) {
+    const tint = c.color ? colorHex(String(c.color), accent) : "#111827";
+    const r = Number(c.r) * scale;
+    const left = Number(c.x) * scale - r;
+    const top = Number(c.y) * scale - r;
+
+    if (c.control === "joystick") {
+      const knob = r * 0.42;
+      shapes.push(h("div", {
+        position: "absolute", left, top,
+        width: r * 2, height: r * 2, borderRadius: r,
+        border: `1.5px solid ${tint}`, opacity: 0.5,
+      }));
+      shapes.push(h("div", {
+        position: "absolute",
+        left: Number(c.x) * scale - knob, top: Number(c.y) * scale - knob,
+        width: knob * 2, height: knob * 2, borderRadius: knob,
+        backgroundColor: tint, opacity: 0.85,
+      }));
+    } else {
+      shapes.push(h("div", {
+        position: "absolute", left, top,
+        width: r * 2, height: r * 2, borderRadius: r,
+        backgroundColor: tint, opacity: 0.45,
+        border: `1.5px solid ${tint}`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        color: "#FFFFFF", fontSize: r * 0.8,
+      }, c.label != null ? String(c.label) : ""));
+    }
+  }
+
+  return h("div", {
+    display: "flex", position: "relative", overflow: "hidden",
+    width: OG_CARD_INNER_WIDTH_PX, height: height * scale,
+    borderRadius: 8, backgroundColor: background,
+  }, ...shapes);
+}
+
 function mapCellGrid(el: El, accent: string): VNode {
   const cols = Number(el.cols ?? 2);
   const rows = Number(el.rows ?? 2);
@@ -647,6 +818,8 @@ function mapElement(
       return mapBarChart(el, accent);
     case "cell_grid":
       return mapCellGrid(el, accent);
+    case "canvas":
+      return mapCanvas(el, accent, imageMap);
     case "group": {
       const children = (el.children as El[]) ?? [];
       const childNodes = children
@@ -813,6 +986,12 @@ function estimateElementHeight(el: El, imageMap: Map<string, string>): number {
       const bars = Array.isArray(el.bars) ? el.bars : [];
       return Math.max(1, bars.length) * 26;
     }
+    case "canvas": {
+      // The surface keeps its aspect ratio at the card's inner width.
+      const w = Number(el.width ?? 100);
+      const hgt = Number(el.height ?? 100);
+      return Math.round((OG_CARD_INNER_WIDTH_PX / w) * hgt);
+    }
     case "cell_grid": {
       const cols = Number(el.cols ?? 2);
       const rows = Number(el.rows ?? 2);
@@ -938,6 +1117,14 @@ export async function renderSnapPageToPng(
   const imageUrls = elements
     .filter((el) => el.type === "image")
     .map((el) => el.url as string);
+  // A canvas's remote sprites need the same prefetch: satori has no network,
+  // so anything not in the map renders as a gap.
+  for (const el of elements) {
+    if (el.type !== "canvas" || !Array.isArray(el.sprites)) continue;
+    for (const sprite of el.sprites as Array<Record<string, unknown>>) {
+      if (typeof sprite.url === "string") imageUrls.push(sprite.url);
+    }
+  }
   const unique = [...new Set(imageUrls)];
   const fetched = await Promise.all(
     unique.map(async (url) => [url, await safeFetchImage(url)] as const),

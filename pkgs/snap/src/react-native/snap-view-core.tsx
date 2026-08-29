@@ -6,6 +6,8 @@ import { ConfettiOverlay } from "./confetti-overlay";
 import { FireworksOverlay } from "./fireworks-overlay";
 import { useSnapTheme } from "./theme";
 import { SnapVersionProvider } from "./snap-version-context";
+import { SnapInputProvider, type SnapInputSink } from "../input-context";
+import { snapPageStructureKey } from "../page-structure-key";
 import {
   type ReactNode,
   useCallback,
@@ -19,6 +21,7 @@ import {
   DEFAULT_THEME_ACCENT,
   PALETTE_LIGHT_HEX,
   PALETTE_DARK_HEX,
+  isV2SpecVersion,
   type PaletteColor,
 } from "@farcaster/snap";
 import {
@@ -105,6 +108,7 @@ export function SnapViewCoreInner({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -116,6 +120,11 @@ export function SnapViewCoreInner({
   loadingOverlay?: ReactNode;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const { mode } = useSnapTheme();
   const spec = useMemo(
@@ -124,6 +133,34 @@ export function SnapViewCoreInner({
   );
   const accentHex = resolveAccentHex(snap.theme?.accent, mode);
 
+  /**
+   * Identity of the *page*, as opposed to the frame.
+   *
+   * A continuous session hands us a freshly built spec on every tick — the
+   * retained scene is serialized anew each frame — so spec identity says
+   * nothing about whether the user navigated. Keying on structure instead
+   * means a tick that only patches props is reconciled, while a genuinely new
+   * page still remounts.
+   */
+  const structureKey = useMemo(
+    () => snapPageStructureKey(spec as unknown as Spec),
+    [spec],
+  );
+
+  /**
+   * Held stable across frames for the same reason: this seeds the state store,
+   * and a new object every tick would rebuild the store — resetting controlled
+   * inputs sixty times a second. `state` is small, so comparing its content is
+   * cheaper than the churn.
+   *
+   * Structure is folded in so a genuinely new page always yields a fresh
+   * object, and so clears whatever the last page left behind — two pages can
+   * carry identical `state` while being different pages.
+   */
+  const stateKey = useMemo(
+    () => `${structureKey}|${JSON.stringify(spec.state ?? null)}`,
+    [spec, structureKey],
+  );
   const initialState = useMemo(
     () =>
       buildInitialRenderState({
@@ -131,7 +168,8 @@ export function SnapViewCoreInner({
         initialRenderState,
         themeAccent: snap.theme?.accent,
       }),
-    [initialRenderState, spec.state, snap.theme?.accent],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stateKey, initialRenderState, snap.theme?.accent],
   );
 
   const stateStore = useMemo(() => createStateStore(initialState), [
@@ -170,10 +208,14 @@ export function SnapViewCoreInner({
     }
   }, [spec]);
 
+  // Remount on a new page so component-local state — an uncontrolled field, a
+  // running animation — does not carry over. Never on a scene delta: remounting
+  // mid-gesture destroys the view handling it, which is what made an on-canvas
+  // joystick report its first touch and then go deaf to the drag.
   const [pageKey, setPageKey] = useState(0);
   useEffect(() => {
     setPageKey((k) => k + 1);
-  }, [spec]);
+  }, [structureKey]);
 
   const effectSignature = snap.effects?.join("\u0000") ?? "";
   const snapEffects = useMemo(
@@ -376,14 +418,16 @@ export function SnapViewCoreInner({
           loadingOverlay
         )
       ) : null}
-      <SnapVersionProvider value={snap.version === "2.0" ? "2.0" : "1.0"}>
-        <SnapCatalogView
-          key={pageKey}
-          spec={spec}
-          store={stateStore}
-          loading={false}
-          onAction={handleAction}
-        />
+      <SnapVersionProvider value={isV2SpecVersion(snap.version) ? "2.0" : "1.0"}>
+        <SnapInputProvider onInput={onInput}>
+          <SnapCatalogView
+            key={pageKey}
+            spec={spec}
+            store={stateStore}
+            loading={false}
+            onAction={handleAction}
+          />
+        </SnapInputProvider>
       </SnapVersionProvider>
       {showConfetti && effectRunKeys.confetti > 0 && (
         <ConfettiOverlay key={effectRunKeys.confetti} />

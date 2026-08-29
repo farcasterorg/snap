@@ -3,11 +3,19 @@
 import type { Spec } from "@json-render/core";
 import type { ReactNode } from "react";
 import type { ValidationResult } from "../validator.js";
-import { SPEC_VERSION_2 } from "../constants";
+import { isV2SpecVersion } from "../constants";
 import type { SnapRenderState } from "../render-state";
 import type { SnapTransactionResult } from "../schemas";
+import type { SnapInputSink } from "../input-context";
 import { SnapCardV1 } from "./v1/snap-view";
 import { SnapCardV2 } from "./v2/snap-view";
+
+export {
+  SnapInputProvider,
+  useSnapInput,
+  type SnapInputSignal,
+  type SnapInputSink,
+} from "../input-context";
 
 // ─── Public types ──────────────────────────────────────
 
@@ -19,10 +27,40 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/**
+ * Compute envelope as it appears on the wire. This mirrors the input side of
+ * `snapComputeSchema` — every field the author may omit is optional here, and
+ * defaults are resolved by validation rather than by consumers of this type.
+ */
+export type SnapCompute = {
+  bytecode: string;
+  entrypoint?: string;
+  execution_mode?: "finite" | "continuous";
+  gas_limit?: number;
+  capabilities?: Array<
+    "shared_state" | "user_state" | "cast" | "react" | "link" | "user_data"
+  >;
+  exports?: string[];
+  state_schema?: Record<string, string>;
+  /** Inputs the snap listens for, so a client can render controls (§2, §6.4). */
+  inputs?: Array<{
+    name: string;
+    kind: "button" | "axis";
+    label?: string;
+  }>;
+  heap_size?: number;
+  // Continuous only.
+  tick_rate?: number;
+  tick_gas_limit?: number;
+  session_gas_limit?: number;
+  checkpoint_interval?: number;
+};
+
 export type SnapPage = {
   version: string;
   theme?: { accent?: string };
   effects?: string[];
+  compute?: SnapCompute;
   ui: Spec;
 };
 
@@ -81,6 +119,7 @@ export function SnapCard({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -101,8 +140,15 @@ export function SnapCard({
   initialRenderState?: SnapRenderState;
   /** Called with the full JSON-render local state after state changes. */
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
-  if (snap.version === SPEC_VERSION_2) {
+  // Compute (2.1) renders through the v2 presenter: it adds an envelope and the
+  // `canvas` element, not a different element set.
+  if (isV2SpecVersion(snap.version)) {
     return (
       <SnapCardV2
         snap={snap}
@@ -118,6 +164,7 @@ export function SnapCard({
         loadingOverlay={loadingOverlay}
         initialRenderState={initialRenderState}
         onRenderStateChange={onRenderStateChange}
+        onInput={onInput}
       />
     );
   }
@@ -134,6 +181,7 @@ export function SnapCard({
       loadingOverlay={loadingOverlay}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 }

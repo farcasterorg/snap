@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SnapThemeProvider, useSnapTheme, type SnapNativeColors } from "../theme";
+import type { SnapInputSink } from "../../input-context";
 import {
   SnapLoadingOverlay,
   SnapViewCoreInner,
@@ -55,6 +56,7 @@ export function SnapViewV2Inner({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -64,6 +66,11 @@ export function SnapViewV2Inner({
   loadingOverlay?: ReactNode;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const validation = useMemo(() => validateSnapResponse(snap), [snap]);
   const valid = validation.valid;
@@ -95,6 +102,7 @@ export function SnapViewV2Inner({
       loadingOverlay={loadingOverlay}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 }
@@ -110,6 +118,7 @@ export function SnapViewV2({
   loadingOverlay,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -122,6 +131,11 @@ export function SnapViewV2({
   loadingOverlay?: ReactNode;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   return (
     <SnapThemeProvider appearance={appearance} colors={colors}>
@@ -134,6 +148,7 @@ export function SnapViewV2({
         loadingOverlay={loadingOverlay}
         initialRenderState={initialRenderState}
         onRenderStateChange={onRenderStateChange}
+        onInput={onInput}
       />
     </SnapThemeProvider>
   );
@@ -158,6 +173,7 @@ function SnapCardV2Inner({
   onExpandPress,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -175,6 +191,11 @@ function SnapCardV2Inner({
   onExpandPress?: () => void;
   initialRenderState?: SnapRenderState;
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   const { colors, mode } = useSnapTheme();
   const accentHex = resolveAccentHex(snap.theme?.accent, mode);
@@ -206,6 +227,7 @@ function SnapCardV2Inner({
       loadingOverlay={null}
       initialRenderState={initialRenderState}
       onRenderStateChange={onRenderStateChange}
+      onInput={onInput}
     />
   );
 
@@ -395,6 +417,7 @@ export function SnapCardV2({
   onExpandPress,
   initialRenderState,
   onRenderStateChange,
+  onInput,
 }: {
   snap: SnapPage;
   handlers: SnapActionHandlers;
@@ -419,6 +442,11 @@ export function SnapCardV2({
   initialRenderState?: SnapRenderState;
   /** Called with the full JSON-render local state after state changes. */
   onRenderStateChange?: (state: SnapRenderState) => void;
+  /**
+   * Sink for on-surface controls. Separate from `handlers` because continuous
+   * input is a stream of values, not a discrete action the host routes.
+   */
+  onInput?: SnapInputSink;
 }) {
   return (
     <SnapThemeProvider appearance={appearance} colors={colors}>
@@ -439,6 +467,7 @@ export function SnapCardV2({
         onExpandPress={onExpandPress}
         initialRenderState={initialRenderState}
         onRenderStateChange={onRenderStateChange}
+        onInput={onInput}
       />
     </SnapThemeProvider>
   );

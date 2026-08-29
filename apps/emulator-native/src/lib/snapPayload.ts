@@ -13,10 +13,46 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/**
+ * Declared device input a continuous snap reads from its tick trace (§6.4).
+ *
+ * `kind` matches `SnapInputDeclaration.kind` in the protocol, which admits only
+ * these two. A two-dimensional control is not a third kind: it reports one axis
+ * event per degree of freedom, named `<control>_x` and `<control>_y`.
+ */
+export type SnapInputDeclaration = {
+  name: string;
+  kind: "button" | "axis";
+  label?: string;
+};
+
+/**
+ * Compute envelope as it appears on the wire.
+ *
+ * Every field the author may omit is optional here; defaults are resolved by
+ * validation rather than by consumers of this type.
+ */
+export type SnapCompute = {
+  bytecode: string;
+  entrypoint?: string;
+  execution_mode?: "finite" | "continuous";
+  gas_limit?: number;
+  capabilities?: string[];
+  exports?: string[];
+  state_schema?: Record<string, string>;
+  tick_rate?: number;
+  tick_gas_limit?: number;
+  session_gas_limit?: number;
+  checkpoint_interval?: number;
+  heap_size?: number;
+  inputs?: SnapInputDeclaration[];
+};
+
 export type SnapPageResponse = {
   version: string;
   theme?: { accent?: string };
   effects?: string[];
+  compute?: SnapCompute;
   ui: Spec;
 };
 
@@ -56,6 +92,7 @@ export function parseSnapPayload(payload: unknown): SnapPageResponse {
     version: candidate.version,
     theme: candidate.theme as SnapPageResponse["theme"],
     effects: candidate.effects as SnapPageResponse["effects"],
+    compute: candidate.compute as SnapPageResponse["compute"],
     ui: candidate.ui as SnapPageResponse["ui"],
   };
 }

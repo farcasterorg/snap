@@ -12,10 +12,40 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+/**
+ * Compute envelope as it appears on the wire. This mirrors the input side of
+ * `snapComputeSchema` — every field the author may omit is optional here, and
+ * defaults are resolved by validation rather than by consumers of this type.
+ */
+export type SnapCompute = {
+  bytecode: string;
+  entrypoint?: string;
+  execution_mode?: "finite" | "continuous";
+  gas_limit?: number;
+  capabilities?: Array<
+    "shared_state" | "user_state" | "cast" | "react" | "link" | "user_data"
+  >;
+  exports?: string[];
+  state_schema?: Record<string, string>;
+  /** Inputs the snap listens for, so a client can render controls (§2, §6.4). */
+  inputs?: Array<{
+    name: string;
+    kind: "button" | "axis";
+    label?: string;
+  }>;
+  heap_size?: number;
+  // Continuous only.
+  tick_rate?: number;
+  tick_gas_limit?: number;
+  session_gas_limit?: number;
+  checkpoint_interval?: number;
+};
+
 export type SnapPage = {
   version: string;
   theme?: { accent?: string };
   effects?: string[];
+  compute?: SnapCompute;
   ui: Spec;
 };
 

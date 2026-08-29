@@ -13,10 +13,16 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** Declared device input a continuous snap reads from its tick trace (§6.4). */
+/**
+ * Declared device input a continuous snap reads from its tick trace (§6.4).
+ *
+ * `kind` matches `SnapInputDeclaration.kind` in the protocol, which admits only
+ * these two. A two-dimensional control is not a third kind: it reports one axis
+ * event per degree of freedom, named `<control>_x` and `<control>_y`.
+ */
 export type SnapInputDeclaration = {
   name: string;
-  kind: "button" | "axis" | "pointer" | "text";
+  kind: "button" | "axis";
   label?: string;
 };
 

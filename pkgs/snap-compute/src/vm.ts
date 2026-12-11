@@ -216,6 +216,8 @@ const EMIT_SYSCALLS: Record<number, EmittedMessage["type"]> = {
   [SYSCALL.EMIT_FOLLOW]: "follow",
   [SYSCALL.EMIT_UNFOLLOW]: "unfollow",
   [SYSCALL.EMIT_USER_DATA]: "user_data",
+  [SYSCALL.EMIT_LINK]: "link",
+  [SYSCALL.EMIT_UNLINK]: "unlink",
 };
 
 export class SnapVM {
@@ -1494,6 +1496,20 @@ export class SnapVM {
         // Track message emissions in the output log
         const emitType = EMIT_SYSCALLS[idx];
         if (emitType) {
+          if (emitType === "link" || emitType === "unlink") {
+            // A link is (target_fid: i64, link_type: string). An empty type
+            // names no link at all, so it traps rather than emitting a
+            // malformed LinkAdd/LinkRemove; there is no maximum length — the
+            // host encoder, not the VM, decides what a hub will accept.
+            const syscallName = SYSCALL_NAME[idx] ?? emitType;
+            if (args[0]?.type !== "i64") {
+              throw new Error(`${syscallName} target_fid must be an i64, got ${args[0]?.type ?? "nothing"}`);
+            }
+            const linkType = requireString(args[1], `${syscallName} link_type`);
+            if (linkType.length === 0) {
+              throw new Error(`${syscallName} link_type must not be empty`);
+            }
+          }
           this.emittedMessages.push({ type: emitType, args: [...args] });
         }
 

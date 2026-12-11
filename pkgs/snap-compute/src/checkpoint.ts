@@ -384,6 +384,8 @@ const MESSAGE_CAPABILITY: Record<EmittedMessage["type"], SnapCapability> = {
   follow: "link",
   unfollow: "link",
   user_data: "user_data",
+  link: "link",
+  unlink: "link",
 };
 
 /**

@@ -324,6 +324,6 @@ export function assertBundleShape(bundle: SnapExecutionBundle): void {
 }
 
 export interface EmittedMessage {
-  type: "cast" | "react" | "unreact" | "follow" | "unfollow" | "user_data";
+  type: "cast" | "react" | "unreact" | "follow" | "unfollow" | "user_data" | "link" | "unlink";
   args: SnapValue[];
 }

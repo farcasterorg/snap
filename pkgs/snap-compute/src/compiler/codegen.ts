@@ -130,6 +130,8 @@ const SYSCALL_MAP: Record<string, number> = {
   emit_follow: SYSCALL.EMIT_FOLLOW,
   emit_unfollow: SYSCALL.EMIT_UNFOLLOW,
   emit_user_data: SYSCALL.EMIT_USER_DATA,
+  emit_link: SYSCALL.EMIT_LINK,
+  emit_unlink: SYSCALL.EMIT_UNLINK,
   shared_get: SYSCALL.SHARED_GET,
   shared_set: SYSCALL.SHARED_SET,
   shared_del: SYSCALL.SHARED_DEL,

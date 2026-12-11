@@ -432,6 +432,8 @@ describe("capability coverage (§6.6)", () => {
       ["follow", "link"],
       ["unfollow", "link"],
       ["user_data", "user_data"],
+      ["link", "link"],
+      ["unlink", "link"],
     ];
     for (const [type, capability] of cases) {
       expect(() => verifyCapabilityCoverage(base, [{ type, args: [] }])).toThrow(

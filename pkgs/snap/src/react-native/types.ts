@@ -23,7 +23,12 @@ export type SnapCompute = {
   execution_mode?: "finite" | "continuous";
   gas_limit?: number;
   capabilities?: Array<
-    "shared_state" | "user_state" | "cast" | "react" | "link" | "user_data"
+    | "shared_state"
+    | "user_state"
+    | "cast"
+    | "react"
+    | "user_data"
+    | `link:${string}`
   >;
   exports?: string[];
   state_schema?: Record<string, string>;

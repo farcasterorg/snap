@@ -499,8 +499,8 @@ export default function EmulatorPage() {
             case SYSCALL.EMIT_CAST:
             case SYSCALL.EMIT_REACT:
             case SYSCALL.EMIT_UNREACT:
-            case SYSCALL.EMIT_FOLLOW:
-            case SYSCALL.EMIT_UNFOLLOW:
+            case SYSCALL.EMIT_LINK:
+            case SYSCALL.EMIT_UNLINK:
             case SYSCALL.EMIT_USER_DATA:
               return { type: "null" };
             default:

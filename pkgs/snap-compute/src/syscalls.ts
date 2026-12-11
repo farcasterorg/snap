@@ -43,9 +43,18 @@ export const SYSCALL = {
   EMIT_CAST: 0x0310,
   EMIT_REACT: 0x0311,
   EMIT_UNREACT: 0x0312,
+  // Deprecated aliases retained for draft bytecode. A follow is a link with
+  // type "follow"; the compiler lowers @emit_follow/@emit_unfollow directly
+  // to EMIT_LINK/EMIT_UNLINK and never emits these numbers. The VM accepts
+  // them and normalizes to the same link/unlink message. Never reuse them.
   EMIT_FOLLOW: 0x0313,
   EMIT_UNFOLLOW: 0x0314,
   EMIT_USER_DATA: 0x0315,
+  // The link primitives. These carry an explicit link type, so a snap can
+  // mint any LinkAdd / LinkRemove its type-scoped capability authorizes:
+  // `link:follow`, `link:attest`, and so on. There is no unscoped `link`.
+  EMIT_LINK: 0x0316,
+  EMIT_UNLINK: 0x0317,
 
   // Shared state
   SHARED_GET: 0x0600,
@@ -143,6 +152,8 @@ export const SYSCALL_SCOPE: Record<number, SyscallScope> = {
   [SYSCALL.EMIT_FOLLOW]: ANYWHERE,
   [SYSCALL.EMIT_UNFOLLOW]: ANYWHERE,
   [SYSCALL.EMIT_USER_DATA]: ANYWHERE,
+  [SYSCALL.EMIT_LINK]: ANYWHERE,
+  [SYSCALL.EMIT_UNLINK]: ANYWHERE,
 
   [SYSCALL.SHARED_GET]: ANYWHERE,
   [SYSCALL.SHARED_SET]: ANYWHERE,
@@ -201,6 +212,8 @@ export const SYSCALL_GAS: Record<number, number> = {
   [SYSCALL.EMIT_FOLLOW]: 1000,
   [SYSCALL.EMIT_UNFOLLOW]: 1000,
   [SYSCALL.EMIT_USER_DATA]: 1000,
+  [SYSCALL.EMIT_LINK]: 1000,
+  [SYSCALL.EMIT_UNLINK]: 1000,
   [SYSCALL.SHARED_GET]: 500,
   [SYSCALL.SHARED_SET]: 1000,
   [SYSCALL.SHARED_DEL]: 1000,
@@ -250,6 +263,8 @@ export const SYSCALL_ARITY: Record<number, number> = {
   [SYSCALL.EMIT_FOLLOW]: 1,
   [SYSCALL.EMIT_UNFOLLOW]: 1,
   [SYSCALL.EMIT_USER_DATA]: 2,
+  [SYSCALL.EMIT_LINK]: 2,
+  [SYSCALL.EMIT_UNLINK]: 2,
   [SYSCALL.SHARED_GET]: 1,
   [SYSCALL.SHARED_SET]: 2,
   [SYSCALL.SHARED_DEL]: 1,

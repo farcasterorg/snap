@@ -104,9 +104,27 @@ export const SNAP_CAPABILITY_VALUES = [
   "user_state",
   "cast",
   "react",
-  "link",
   "user_data",
 ] as const;
+
+/**
+ * Link capability is scoped to one exact protocol link type:
+ * `link:follow`, `link:attest`, and so on. There is deliberately no
+ * unscoped `link`, so approving a follow cannot authorize custom links.
+ */
+export const SNAP_LINK_CAPABILITY_PREFIX = "link:" as const;
+export const COMPUTE_MAX_LINK_TYPE_BYTES = 8;
+export type SnapCapability =
+  | (typeof SNAP_CAPABILITY_VALUES)[number]
+  | `${typeof SNAP_LINK_CAPABILITY_PREFIX}${string}`;
+
+export function isSnapCapability(value: string): value is SnapCapability {
+  if ((SNAP_CAPABILITY_VALUES as readonly string[]).includes(value)) return true;
+  if (!value.startsWith(SNAP_LINK_CAPABILITY_PREFIX)) return false;
+  const linkType = value.slice(SNAP_LINK_CAPABILITY_PREFIX.length);
+  const bytes = new TextEncoder().encode(linkType).length;
+  return bytes >= 1 && bytes <= COMPUTE_MAX_LINK_TYPE_BYTES;
+}
 
 export const COMPUTE_MAX_BYTECODE_SIZE = 256 * 1024;
 export const COMPUTE_MAX_CONST_POOL_SIZE = 64 * 1024;

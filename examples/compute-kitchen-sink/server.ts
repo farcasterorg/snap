@@ -270,7 +270,7 @@ const snapResponse = JSON.stringify({
     bytecode: bytecodeBase64,
     entrypoint: "main",
     gas_limit: 2000000,
-    capabilities: ["user_state", "shared_state", "cast", "react", "link"],
+    capabilities: ["user_state", "shared_state", "cast", "react", "link:follow"],
   },
   ui: {
     root: "fallback",

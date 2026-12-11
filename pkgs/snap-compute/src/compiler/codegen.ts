@@ -127,9 +127,9 @@ const SYSCALL_MAP: Record<string, number> = {
   emit_cast: SYSCALL.EMIT_CAST,
   emit_react: SYSCALL.EMIT_REACT,
   emit_unreact: SYSCALL.EMIT_UNREACT,
-  emit_follow: SYSCALL.EMIT_FOLLOW,
-  emit_unfollow: SYSCALL.EMIT_UNFOLLOW,
   emit_user_data: SYSCALL.EMIT_USER_DATA,
+  emit_link: SYSCALL.EMIT_LINK,
+  emit_unlink: SYSCALL.EMIT_UNLINK,
   shared_get: SYSCALL.SHARED_GET,
   shared_set: SYSCALL.SHARED_SET,
   shared_del: SYSCALL.SHARED_DEL,
@@ -143,6 +143,16 @@ const SYSCALL_MAP: Record<string, number> = {
   session_seed: SYSCALL.SESSION_SEED,
   session_commit: SYSCALL.SESSION_COMMIT,
   session_end: SYSCALL.SESSION_END,
+};
+
+/**
+ * Follow sugar. A follow is a LinkAdd with type "follow", so these lower to
+ * the generic link primitives with the type supplied by the compiler. The
+ * deprecated EMIT_FOLLOW/EMIT_UNFOLLOW syscall numbers are never emitted.
+ */
+const SYSCALL_SUGAR: Record<string, { syscall: number; fixedArgs: string[] }> = {
+  emit_follow: { syscall: SYSCALL.EMIT_LINK, fixedArgs: ["follow"] },
+  emit_unfollow: { syscall: SYSCALL.EMIT_UNLINK, fixedArgs: ["follow"] },
 };
 
 /**
@@ -1041,7 +1051,8 @@ export class CodeGenerator {
           break;
         }
 
-        const syscallIdx = SYSCALL_MAP[expr.name];
+        const sugar = SYSCALL_SUGAR[expr.name];
+        const syscallIdx = sugar?.syscall ?? SYSCALL_MAP[expr.name];
         if (syscallIdx === undefined) {
           throw new Error(`Unknown syscall: @${expr.name}`);
         }
@@ -1050,7 +1061,10 @@ export class CodeGenerator {
         // the stack before it, so the failure surfaces as a stack underflow at
         // some unrelated instruction — a compile error naming the call is the
         // difference between a one-line fix and a bytecode hunt.
-        const arity = SYSCALL_ARITY[syscallIdx];
+        const arity =
+          SYSCALL_ARITY[syscallIdx] === undefined
+            ? undefined
+            : SYSCALL_ARITY[syscallIdx]! - (sugar?.fixedArgs.length ?? 0);
         if (arity !== undefined && expr.args.length !== arity) {
           throw new Error(
             `@${expr.name} takes ${arity} argument(s), got ${expr.args.length}`,
@@ -1063,6 +1077,11 @@ export class CodeGenerator {
           this.usesHttp = true;
         }
         for (const arg of expr.args) this.compileExpr(arg);
+        for (const fixedArg of sugar?.fixedArgs ?? []) {
+          const idx = this.addConstant(fixedArg);
+          this.emit(Op.PUSH_STR);
+          this.emitU32(idx);
+        }
         this.emit(Op.SYSCALL);
         this.emitU16(syscallIdx);
         break;

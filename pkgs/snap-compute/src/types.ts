@@ -195,7 +195,38 @@ export interface SnapStateWrite {
   value: Uint8Array;
 }
 
-export type SnapCapability = "shared_state" | "user_state" | "cast" | "react" | "link" | "user_data";
+/**
+ * A capability the user can approve (§2, §6.6).
+ *
+ * Link authority is scoped to one exact protocol link type:
+ * `link:follow`, `link:attest`, `link:vouch`, and so on. There is no
+ * unscoped `link` capability, because approving an ordinary follow must not
+ * also authorize credential, delegation, or other custom links.
+ */
+export type SnapCapability =
+  | "shared_state"
+  | "user_state"
+  | "cast"
+  | "react"
+  | "user_data"
+  | `link:${string}`;
+
+/** Protocol LinkBody type limit, in UTF-8 bytes. */
+export const MAX_LINK_TYPE_BYTES = 8;
+
+export function isValidLinkType(linkType: string): boolean {
+  const bytes = new TextEncoder().encode(linkType).length;
+  return bytes >= 1 && bytes <= MAX_LINK_TYPE_BYTES;
+}
+
+export function linkCapability(linkType: string): SnapCapability {
+  if (!isValidLinkType(linkType)) {
+    throw new Error(
+      `link_type must be 1-${MAX_LINK_TYPE_BYTES} UTF-8 bytes, got ${JSON.stringify(linkType)}`,
+    );
+  }
+  return `link:${linkType}`;
+}
 
 export interface SnapCapabilityApproval {
   snapCastHash: Uint8Array;
@@ -324,6 +355,6 @@ export function assertBundleShape(bundle: SnapExecutionBundle): void {
 }
 
 export interface EmittedMessage {
-  type: "cast" | "react" | "unreact" | "follow" | "unfollow" | "user_data";
+  type: "cast" | "react" | "unreact" | "user_data" | "link" | "unlink";
   args: SnapValue[];
 }

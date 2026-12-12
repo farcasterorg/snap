@@ -10,6 +10,7 @@ import {
   assertBundleShape,
   isContinuousBundle,
   snapValueToJSON,
+  linkCapability,
   type EmittedMessage,
   type SnapCapability,
   type SnapExecutionBundle,
@@ -376,15 +377,34 @@ export function assertBaseBlockFresh(
 
 // ─── Capability coverage ───────────────────────────────
 
-/** Which capability each kind of output requires (§2, §6.6 step 5). */
-const MESSAGE_CAPABILITY: Record<EmittedMessage["type"], SnapCapability> = {
-  cast: "cast",
-  react: "react",
-  unreact: "react",
-  follow: "link",
-  unfollow: "link",
-  user_data: "user_data",
-};
+/** Which capability an output requires (§2, §6.6 step 5). */
+function requiredCapability(message: EmittedMessage): SnapCapability {
+  switch (message.type) {
+    case "cast":
+      return "cast";
+    case "react":
+    case "unreact":
+      return "react";
+    case "user_data":
+      return "user_data";
+    case "link":
+    case "unlink": {
+      const linkType = message.args[1];
+      if (!linkType || linkType.type !== "string") {
+        throw new CheckpointError(
+          `Bundle emits a ${message.type} message without a string link_type`,
+        );
+      }
+      try {
+        return linkCapability(linkType.value);
+      } catch {
+        throw new CheckpointError(
+          `Bundle emits a ${message.type} message with an invalid link_type`,
+        );
+      }
+    }
+  }
+}
 
 /**
  * Verify every declared output falls within the user's approved capabilities
@@ -409,7 +429,7 @@ export function verifyCapabilityCoverage(
     );
   }
   for (const message of emitted) {
-    const needed = MESSAGE_CAPABILITY[message.type];
+    const needed = requiredCapability(message);
     if (!approved.has(needed)) {
       throw new CheckpointError(
         `Bundle emits a ${message.type} message without the ${needed} capability`,

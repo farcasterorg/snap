@@ -131,6 +131,24 @@ describe("protocol maxima (§12)", () => {
       snapComputeSchema.safeParse({ bytecode, capabilities: ["root"] }).success,
     ).toBe(false);
   });
+
+  it("accepts type-scoped link capabilities and rejects unscoped link", () => {
+    expect(
+      snapComputeSchema.safeParse({
+        bytecode,
+        capabilities: ["link:follow", "link:attest"],
+      }).success,
+    ).toBe(true);
+    expect(
+      snapComputeSchema.safeParse({ bytecode, capabilities: ["link"] }).success,
+    ).toBe(false);
+    expect(
+      snapComputeSchema.safeParse({
+        bytecode,
+        capabilities: ["link:123456789"],
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("declared inputs (§2, §6.4)", () => {

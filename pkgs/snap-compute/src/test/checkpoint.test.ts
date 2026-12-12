@@ -24,7 +24,9 @@ import { toHex } from "../crypto/sha256.js";
 import {
   assertBundleShape,
   isContinuousBundle,
+  snapI64,
   snapNull,
+  snapString,
   type EmittedMessage,
   type SnapCapabilityApproval,
   type SnapExecutionBundle,
@@ -425,16 +427,22 @@ describe("capability coverage (§6.6)", () => {
   });
 
   it("maps each message type to its capability", () => {
-    const cases: Array<[EmittedMessage["type"], string]> = [
-      ["cast", "cast"],
-      ["react", "react"],
-      ["unreact", "react"],
-      ["follow", "link"],
-      ["unfollow", "link"],
-      ["user_data", "user_data"],
+    const cases: Array<[EmittedMessage, string]> = [
+      [{ type: "cast", args: [] }, "cast"],
+      [{ type: "react", args: [] }, "react"],
+      [{ type: "unreact", args: [] }, "react"],
+      [{ type: "user_data", args: [] }, "user_data"],
+      [
+        { type: "link", args: [snapI64(42n), snapString("attest")] },
+        "link:attest",
+      ],
+      [
+        { type: "unlink", args: [snapI64(42n), snapString("follow")] },
+        "link:follow",
+      ],
     ];
-    for (const [type, capability] of cases) {
-      expect(() => verifyCapabilityCoverage(base, [{ type, args: [] }])).toThrow(
+    for (const [message, capability] of cases) {
+      expect(() => verifyCapabilityCoverage(base, [message])).toThrow(
         new RegExp(`without the ${capability} capability`),
       );
     }

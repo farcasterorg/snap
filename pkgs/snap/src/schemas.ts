@@ -20,7 +20,7 @@ import {
   COMPUTE_INPUT_LABEL_MAX_CHARS,
   SNAP_INPUT_KINDS,
   EFFECT_VALUES,
-  SNAP_CAPABILITY_VALUES,
+  isSnapCapability,
   SNAP_EXECUTION_MODES,
   SUPPORTED_SPEC_VERSIONS,
   type SpecVersion,
@@ -88,7 +88,14 @@ const computeEnvelopeSchema = z
       .positive()
       .max(COMPUTE_MAX_GAS_LIMIT)
       .default(COMPUTE_DEFAULT_GAS_LIMIT),
-    capabilities: z.array(z.enum(SNAP_CAPABILITY_VALUES)).optional(),
+    capabilities: z
+      .array(
+        z.string().refine(isSnapCapability, {
+          message:
+            "capability must be a known capability or a type-scoped link capability such as link:follow",
+        }),
+      )
+      .optional(),
     exports: z.array(z.string()).optional(),
     state_schema: z.record(z.string(), z.string()).optional(),
 

@@ -27,6 +27,8 @@ import {
   isTruthy,
   snapValuesEqual,
   snapValueToJSON,
+  MAX_LINK_TYPE_BYTES,
+  isValidLinkType,
 } from "./types";
 import {
   SYSCALL,
@@ -213,9 +215,12 @@ const EMIT_SYSCALLS: Record<number, EmittedMessage["type"]> = {
   [SYSCALL.EMIT_CAST]: "cast",
   [SYSCALL.EMIT_REACT]: "react",
   [SYSCALL.EMIT_UNREACT]: "unreact",
-  [SYSCALL.EMIT_FOLLOW]: "follow",
-  [SYSCALL.EMIT_UNFOLLOW]: "unfollow",
+  // Deprecated follow aliases normalize to the link primitives.
+  [SYSCALL.EMIT_FOLLOW]: "link",
+  [SYSCALL.EMIT_UNFOLLOW]: "unlink",
   [SYSCALL.EMIT_USER_DATA]: "user_data",
+  [SYSCALL.EMIT_LINK]: "link",
+  [SYSCALL.EMIT_UNLINK]: "unlink",
 };
 
 export class SnapVM {
@@ -1448,6 +1453,11 @@ export class SnapVM {
         const arity = SYSCALL_ARITY[idx] ?? 0;
         const args: SnapValue[] = [];
         for (let i = 0; i < arity; i++) args.unshift(this.pop());
+        // Deprecated follow aliases carry only the target; normalize them to
+        // the canonical link argument shape before recording or host handling.
+        if (idx === SYSCALL.EMIT_FOLLOW || idx === SYSCALL.EMIT_UNFOLLOW) {
+          args.push(snapString("follow"));
+        }
 
         // Session control is handled by the VM itself: it depends on session
         // state the host does not own, and `session.seed` must be derived
@@ -1494,6 +1504,23 @@ export class SnapVM {
         // Track message emissions in the output log
         const emitType = EMIT_SYSCALLS[idx];
         if (emitType) {
+          if (emitType === "link" || emitType === "unlink") {
+            // A link is (target_fid: i64, link_type: string). Validate the
+            // protocol shape in the VM so replay cannot accept an abstract
+            // message the host encoder or node must later reject.
+            const syscallName = SYSCALL_NAME[idx] ?? emitType;
+            if (args[0]?.type !== "i64" || args[0].value <= 0n) {
+              throw new Error(
+                `${syscallName} target_fid must be a positive i64, got ${args[0]?.type ?? "nothing"}`,
+              );
+            }
+            const linkType = requireString(args[1], `${syscallName} link_type`);
+            if (!isValidLinkType(linkType)) {
+              throw new Error(
+                `${syscallName} link_type must be 1-${MAX_LINK_TYPE_BYTES} UTF-8 bytes`,
+              );
+            }
+          }
           this.emittedMessages.push({ type: emitType, args: [...args] });
         }
 

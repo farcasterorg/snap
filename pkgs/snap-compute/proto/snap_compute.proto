@@ -27,7 +27,7 @@ message SnapComputeEnvelope {
   bytes bytecode = 1;                       // SnapVM bytecode
   string entrypoint = 2;                    // Function name (default "main" / "tick")
   uint64 gas_limit = 3;                     // Max gas per finite execution
-  repeated string capabilities = 4;         // Declared capabilities
+  repeated string capabilities = 4;         // Declared capabilities; link is type-scoped, e.g. "link:follow"
   repeated string exports = 5;              // Exported function names
   map<string, string> state_schema = 6;     // key -> type name
 
@@ -106,7 +106,7 @@ message SnapInputEvent {
 message SnapCapabilityApproval {
   bytes snap_cast_hash = 1;
   uint64 fid = 2;
-  repeated string capabilities = 3;
+  repeated string capabilities = 3;         // Exact grants; link grants name one type, e.g. "link:attest"
   bytes signature = 4;                      // User signs (snap_cast_hash, fid, capabilities)
 }
 

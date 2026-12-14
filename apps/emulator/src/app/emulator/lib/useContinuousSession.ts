@@ -115,6 +115,14 @@ export function useContinuousSession(
       },
       syscallHandler: (index: number, args: unknown[]) => {
         switch (index) {
+          case SYSCALL.SELF_CAST: {
+            // The emulator has no real cast; the form's cast-text field
+            // stands in for the presenting cast's text.
+            const text =
+              localStorage.getItem("snap-emulator-cast-text") ??
+              "ARS CHE oracle 4163";
+            return { type: "string" as const, value: text };
+          }
           case SYSCALL.SELF_FID:
             return { type: "i64" as const, value: BigInt(fid) };
           case SYSCALL.STATE_GET: {

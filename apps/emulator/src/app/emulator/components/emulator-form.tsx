@@ -96,6 +96,16 @@ export function EmulatorForm({
           fontFamily: "inherit",
         }}
       />
+      <input
+        id="snap-cast-text"
+        type="text"
+        defaultValue={typeof window !== "undefined" ? localStorage.getItem("snap-emulator-cast-text") ?? "ARS CHE oracle 4163" : "ARS CHE oracle 4163"}
+        onChange={(e) => localStorage.setItem("snap-emulator-cast-text", e.target.value)}
+        placeholder="cast text: ARS CHE oracle 4163"
+        autoComplete="off"
+        spellCheck={false}
+        style={{ width: 220, minWidth: 0, boxSizing: "border-box", border: "1px solid var(--input-border)", background: "var(--input-bg)", borderRadius: 10, padding: "8px 12px", fontSize: 14, fontFamily: "inherit" }}
+      />
       <button
         type="button"
         onClick={onLoad}

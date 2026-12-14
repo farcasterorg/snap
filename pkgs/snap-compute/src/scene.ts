@@ -29,6 +29,8 @@ export interface SceneElement {
   props: Record<string, unknown>;
   children: string[];
   parent: string | null;
+  /** Action bindings (e.g. on.press open_url). Rendering-only, like props. */
+  on?: Record<string, unknown>;
 }
 
 export class SceneError extends Error {}
@@ -106,12 +108,13 @@ export class RetainedScene {
     }
 
     for (const [id, raw] of Object.entries(elements)) {
-      const element = raw as { type?: string; props?: Record<string, unknown>; children?: string[] };
+      const element = raw as { type?: string; props?: Record<string, unknown>; children?: string[]; on?: Record<string, unknown> };
       this.elements.set(id, {
         type: element.type,
         props: { ...(element.props ?? {}) },
         children: [...(element.children ?? [])],
         parent: null,
+        ...(element.on ? { on: { ...element.on } } : {}),
       });
     }
 
@@ -141,12 +144,14 @@ export class RetainedScene {
       type?: string;
       props?: Record<string, unknown>;
       children?: string[];
+      on?: Record<string, unknown>;
     };
     this.elements.set(id, {
       type: element.type,
       props: { ...(element.props ?? {}) },
       children: [...(element.children ?? [])],
       parent,
+      ...(element.on ? { on: { ...element.on } } : {}),
     });
     parentElement.children.push(id);
   }
@@ -193,6 +198,7 @@ export class RetainedScene {
         ...(element.type !== undefined ? { type: element.type } : {}),
         props: { ...element.props },
         ...(element.children.length > 0 ? { children: [...element.children] } : {}),
+        ...(element.on ? { on: { ...element.on } } : {}),
       };
     }
     return { root: this.rootId, elements };

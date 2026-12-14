@@ -359,6 +359,55 @@ describe("RetainedScene", () => {
     expect((spec.elements.player as { props: unknown }).props).toEqual({ x: 10, y: 0 });
   });
 
+  it("preserves on action bindings through scene retention", () => {
+    const scene = new RetainedScene();
+    scene.apply({
+      op: "scene",
+      spec: {
+        root: "world",
+        elements: {
+          world: { type: "stack", props: {}, children: ["cta"] },
+          cta: {
+            type: "button",
+            props: { label: "Open" },
+            on: {
+              press: {
+                action: "open_url",
+                params: { target: "https://example.com" },
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(scene.get("cta")!.on).toEqual({
+      press: { action: "open_url", params: { target: "https://example.com" } },
+    });
+    const spec = scene.toSpec();
+    expect((spec.elements.cta as { on: unknown }).on).toEqual({
+      press: { action: "open_url", params: { target: "https://example.com" } },
+    });
+  });
+
+  it("preserves on action bindings on created elements", () => {
+    const scene = new RetainedScene();
+    scene.apply(baseScene);
+    scene.apply({
+      op: "create",
+      id: "cta",
+      parent: "world",
+      spec: {
+        type: "button",
+        props: { label: "Open" },
+        on: { press: { action: "submit", params: { target: "cta" } } },
+      },
+    });
+    const spec = scene.toSpec();
+    expect((spec.elements.cta as { on: unknown }).on).toEqual({
+      press: { action: "submit", params: { target: "cta" } },
+    });
+  });
+
   it("folds a VM delta log into a scene", async () => {
     const { vm } = sceneVM({
       init: `

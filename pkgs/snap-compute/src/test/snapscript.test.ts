@@ -6,6 +6,12 @@ import { Parser } from "../compiler/parser.js";
 import { decodeBytecode } from "../bytecode.js";
 import { SnapVM, type SessionConfig } from "../vm.js";
 import { snapNull, type SnapValue } from "../types.js";
+import {
+  SYSCALL,
+  SYSCALL_ARITY,
+  SYSCALL_GAS,
+  SYSCALL_SCOPE,
+} from "../syscalls.js";
 
 const SESSION: SessionConfig = {
   sessionId: new Uint8Array(32).fill(7),
@@ -66,6 +72,34 @@ describe("syscall arity", () => {
         }
       `),
     ).not.toThrow();
+  });
+});
+
+describe("self_cast syscall", () => {
+  it("allocates 0x000b, arity 0, gas priced like get_cast", () => {
+    expect(SYSCALL.SELF_CAST).toBe(0x000b);
+    expect(SYSCALL_ARITY[SYSCALL.SELF_CAST]).toBe(0);
+    expect(SYSCALL_GAS[SYSCALL.SELF_CAST]).toBe(SYSCALL_GAS[SYSCALL.GET_CAST]);
+    expect(SYSCALL_SCOPE[SYSCALL.SELF_CAST]).toEqual(
+      SYSCALL_SCOPE[SYSCALL.GET_CAST],
+    );
+  });
+
+  it("compiles @self_cast() and rejects arguments", () => {
+    expect(() =>
+      compile(`
+        export fn tick(tick: i64, dt: f64, inputs: array) {
+          var text = @self_cast()
+        }
+      `),
+    ).not.toThrow();
+    expect(() =>
+      compile(`
+        export fn tick(tick: i64, dt: f64, inputs: array) {
+          var text = @self_cast(1)
+        }
+      `),
+    ).toThrow(/@self_cast takes 0 argument\(s\), got 1/);
   });
 });
 

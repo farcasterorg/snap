@@ -96,6 +96,7 @@ const SYSCALL_MAP: Record<string, number> = {
   self_fid: SYSCALL.SELF_FID,
   get_user_data: SYSCALL.GET_USER_DATA,
   get_cast: SYSCALL.GET_CAST,
+  self_cast: SYSCALL.SELF_CAST,
   get_casts_by_fid: SYSCALL.GET_CASTS_BY_FID,
   get_followers: SYSCALL.GET_FOLLOWERS,
   get_following: SYSCALL.GET_FOLLOWING,

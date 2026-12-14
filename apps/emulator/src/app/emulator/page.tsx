@@ -27,6 +27,7 @@ import {
   useContinuousSession,
 } from "./lib/useContinuousSession";
 import { ContinuousSessionPanel } from "./components/continuous-session";
+import { playSnapEffect } from "./lib/snap-effects";
 
 /** Check if a snap has an embedded compute program. */
 function isComputeSnap(snap: SnapPage | null): boolean {
@@ -257,7 +258,7 @@ export default function EmulatorPage() {
       // If this is a compute snap, run the VM for the initial "get" render
       if (isFiniteComputeSnap(load.snap)) {
         try {
-          const { SnapVM, loadComputeModule, SYSCALL } =
+          const { SnapVM, loadComputeModule, SYSCALL, snapValueToJSON } =
             await import("@farcaster/snap-compute");
 
           // Rejects bytecode whose header disagrees with the envelope (§3.4).
@@ -281,6 +282,7 @@ export default function EmulatorPage() {
                 return { type: "null" as const };
               }
               if (index === SYSCALL.UI_RENDER) return { type: "null" as const };
+              if (index === SYSCALL.UI_EFFECT) { playSnapEffect(snapValueToJSON(args[0] as never)); return { type: "null" as const }; }
               if (index === SYSCALL.FARCASTER_TIMESTAMP) return { type: "i64" as const, value: BigInt(Math.floor(Date.now() / 1000) - 1609459200) };
               return { type: "null" as const };
             },
@@ -452,7 +454,7 @@ export default function EmulatorPage() {
     });
 
     try {
-      const { SnapVM, loadComputeModule, SYSCALL } =
+      const { SnapVM, loadComputeModule, SYSCALL, snapValueToJSON } =
         await import("@farcaster/snap-compute");
 
       // Rejects bytecode whose header disagrees with the envelope (§3.4).
@@ -469,6 +471,9 @@ export default function EmulatorPage() {
             case SYSCALL.SELF_FID:
               return { type: "i64", value: BigInt(fidParsed) };
             case SYSCALL.UI_RENDER:
+              return { type: "null" };
+            case SYSCALL.UI_EFFECT:
+              playSnapEffect(snapValueToJSON(args[0] as never));
               return { type: "null" };
             case SYSCALL.STATE_GET: {
               const key = (args[0] as any)?.value;

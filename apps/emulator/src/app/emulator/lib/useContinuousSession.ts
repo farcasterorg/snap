@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SnapCompute } from "@farcaster/snap/react";
+import { playSnapEffect, stopSnapEffects } from "./snap-effects";
 
 /**
  * Drives a continuous Snap Compute session in the browser (FIP §6.3).
@@ -62,6 +63,7 @@ export function useContinuousSession(
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
     }
+    stopSnapEffects();
     const harness = harnessRef.current as { end?: (r: string) => Promise<void> } | null;
     if (harness?.end) await harness.end("stopped by user");
     setStatus("ended");
@@ -117,6 +119,9 @@ export function useContinuousSession(
         switch (index) {
           case SYSCALL.SELF_FID:
             return { type: "i64" as const, value: BigInt(fid) };
+          case SYSCALL.UI_EFFECT:
+            playSnapEffect(snapValueToJSON(args[0] as never));
+            return snapNull();
           case SYSCALL.STATE_GET: {
             const key = (args[0] as { value: string }).value;
             const stored = localStore[key];

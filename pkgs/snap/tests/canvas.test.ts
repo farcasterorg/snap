@@ -71,6 +71,19 @@ describe("draw ops", () => {
     ).toBe(true);
   });
 
+  it("accepts text align and rejects unknown anchors", () => {
+    for (const align of ["left", "center", "right"]) {
+      expect(
+        canvasOp.safeParse({ op: "text", x: 80, y: 0, text: "hi", align })
+          .success,
+      ).toBe(true);
+    }
+    expect(
+      canvasOp.safeParse({ op: "text", x: 80, y: 0, text: "hi", align: "middle" })
+        .success,
+    ).toBe(false);
+  });
+
   it("rejects an unknown op", () => {
     expect(canvasOp.safeParse({ op: "bezier", x: 0, y: 0 }).success).toBe(false);
   });

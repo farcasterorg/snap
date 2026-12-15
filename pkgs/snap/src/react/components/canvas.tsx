@@ -153,6 +153,13 @@ export function SnapCanvas({
             fill={stroke}
             fontSize={op.size != null ? Number(op.size) : 8}
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+            textAnchor={
+              op.align === "center"
+                ? "middle"
+                : op.align === "right"
+                  ? "end"
+                  : "start"
+            }
             dominantBaseline="hanging"
           >
             {String(op.text ?? "")}

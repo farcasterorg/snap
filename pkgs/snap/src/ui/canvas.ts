@@ -62,6 +62,12 @@ const textOp = z.object({
   color: color.optional(),
   /** Font size in canvas units, scaled with the surface. */
   size: coordinate.positive().optional(),
+  /**
+   * Horizontal anchor at x: left (default) puts x at the text's left
+   * edge, center centers the text on x, right puts x at its right edge.
+   * The snap has no text measurement, so centering is the host's job.
+   */
+  align: z.enum(["left", "center", "right"]).optional(),
 });
 
 /**

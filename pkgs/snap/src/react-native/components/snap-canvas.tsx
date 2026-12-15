@@ -341,6 +341,12 @@ export function SnapCanvas({
                     color: tint,
                     fontSize: (op.size != null ? Number(op.size) : 8) * scale,
                     fontVariant: ["tabular-nums"],
+                    transform:
+                      op.align === "center"
+                        ? [{ translateX: "-50%" }]
+                        : op.align === "right"
+                          ? [{ translateX: "-100%" }]
+                          : undefined,
                   }}
                 >
                   {String(op.text ?? "")}

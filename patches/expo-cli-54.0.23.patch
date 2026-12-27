@@ -1,0 +1,48 @@
+diff --git a/build/src/utils/npm.js b/build/src/utils/npm.js
+--- a/build/src/utils/npm.js
++++ b/build/src/utils/npm.js
+@@ -81,11 +81,4 @@
+     return data;
+ }
+-function _util() {
+-    const data = require("util");
+-    _util = function() {
+-        return data;
+-    };
+-    return data;
+-}
+ const _createFileTransform = require("./createFileTransform");
+ const _dir = require("./dir");
+@@ -156,6 +149,4 @@
+     throw new _errors.CommandError('Expected results of `npm view ...` to be an array or string. Instead found: ' + results);
+ }
+-// @ts-ignore
+-const pipeline = (0, _util().promisify)(_stream().Stream.pipeline);
+ async function downloadAndExtractNpmModuleAsync(npmName, props) {
+     const url = await getNpmUrlAsync(npmName);
+@@ -181,14 +172,18 @@
+     await (0, _dir.ensureDirectoryAsync)(cwd);
+     const hash = _crypto().default.createHash(props.checksumAlgorithm ?? 'md5');
+-    const transformStream = new (_stream()).PassThrough();
+-    transformStream.on('data', (chunk)=>{
+-        hash.update(chunk);
+-    });
+-    await pipeline(stream, transformStream, (0, _tar().extract)({
++    // tar 8 reads the archive from input and resolves after extraction.
++    async function* archive() {
++        for await (const chunk of stream) {
++            hash.update(chunk);
++            yield chunk;
++        }
++    }
++    await (0, _tar().extract)({
++        input: archive(),
+         cwd,
+         filter,
+-        onentry: (0, _createFileTransform.createEntryResolver)(name),
++        onEntry: (0, _createFileTransform.createEntryResolver)(name),
+         strip: strip ?? 1
+-    }, fileList));
++    }, fileList);
+     return hash.digest('hex');
+ }

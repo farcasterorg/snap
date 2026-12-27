@@ -37,7 +37,7 @@ const JUSTIFY: Record<string, "flex-start" | "center" | "flex-end" | "space-betw
 /** Equal-width cells for explicit `equalWidth` / `columns` props. */
 function wrapEqualColumnCells(children: ReactNode): ReactNode {
   const cells = Children.toArray(children).filter(
-    (c) => c != null && c !== false,
+    (c: ReactNode) => c != null && c !== false,
   );
   return cells.map((child, i) => (
     <View key={i} style={styles.equalColumnCell}>

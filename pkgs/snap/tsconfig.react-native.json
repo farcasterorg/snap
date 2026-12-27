@@ -14,8 +14,8 @@
     "noImplicitAny": false,
     "noEmitOnError": false,
     "paths": {
-      "react": ["../../apps/emulator-native/node_modules/react"],
-      "react/*": ["../../apps/emulator-native/node_modules/react/*"],
+      "react": ["../../apps/emulator-native/node_modules/@types/react"],
+      "react/*": ["../../apps/emulator-native/node_modules/@types/react/*"],
       "react-native": ["../../apps/emulator-native/node_modules/react-native"],
       "@json-render/react-native": ["../../apps/emulator-native/node_modules/@json-render/react-native"],
       "lucide-react-native": ["../../apps/emulator-native/node_modules/lucide-react-native"],

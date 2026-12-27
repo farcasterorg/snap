@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Animated, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useSnapPalette } from "../use-snap-palette";
 import { useSnapTheme } from "../theme";
@@ -174,7 +174,7 @@ export function SnapPaginator({
     </View>
   ) : null;
 
-  const animatedPageStyle =
+  const animatedPageStyle: Animated.WithAnimatedValue<ViewStyle> | undefined =
     transition === "none"
       ? undefined
       : {
